@@ -986,6 +986,7 @@ describe('the country registry', () => {
     expect(strategyOf(getCountry('IL')!)).toBe('on-demand');
     expect(strategyOf(getCountry('CR')!)).toBe('on-demand');
     expect(strategyOf(getCountry('NZ')!)).toBe('on-demand');
+    expect(strategyOf(getCountry('GB')!)).toBe('on-demand');
     // Live register only, nothing imported.
     expect(strategyOf(getCountry('NO')!)).toBe('on-demand');
     expect(strategyOf(getCountry('CH')!)).toBe('on-demand');
@@ -1018,6 +1019,7 @@ describe('the country registry', () => {
       'NG',
       'EC',
       'GL',
+      'GB',
     ]) {
       expect(getCountry(code)!.liveSources.map((source) => source.id)).not.toContain('VIES');
     }

@@ -392,6 +392,16 @@ export const VAT_RULES: Record<string, CountryVatRule> = {
      */
     pattern: /^([0-9]{10}|[0-9]{13})$/,
   },
+  GB: {
+    code: 'GB',
+    name: 'United Kingdom',
+    /**
+     * Nine digits, twelve for a branch, or GD/HA plus three for government departments and health
+     * authorities. The check digits are not verified: the rule has two variants (mod 97, and mod 97
+     * offset by 55 since 2010), and HMRC answers a bad number with a 404 anyway.
+     */
+    pattern: /^([0-9]{9}|[0-9]{12}|(GD|HA)[0-9]{3})$/,
+  },
   XI: { code: 'XI', name: 'Northern Ireland', pattern: /^([0-9]{9}|[0-9]{12}|(GD|HA)[0-9]{3})$/ },
 };
 

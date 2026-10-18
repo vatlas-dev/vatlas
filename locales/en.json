@@ -96,6 +96,7 @@
     "SI": "Slovenia",
     "SE": "Sweden",
     "XI": "Northern Ireland",
+    "GB": "United Kingdom",
     "AU": "Australia",
     "BR": "Brazil",
     "JP": "Japan",
@@ -230,7 +231,9 @@
     "glSource": "CVR (Erhvervsstyrelsen), Greenland",
     "glWhy": "Greenland levies no VAT and keeps no register: since the GER was dissolved in 2018 its companies sit in the Danish CVR, and the seat is what tells the two countries apart.",
     "nzSource": "NZBN register (business.govt.nz)",
-    "nzWhy": "One number every agency quotes, with the entity type and every current address; it is not the IRD number, which is not public."
+    "nzWhy": "One number every agency quotes, with the entity type and every current address; it is not the IRD number, which is not public.",
+    "gbSource": "HMRC, Check a UK VAT number",
+    "gbWhy": "The VAT register itself, one VRN at a time: the registered name and address; no legal form, and no Companies House number."
   },
   "homeUsecases": {
     "title": "Four common uses",

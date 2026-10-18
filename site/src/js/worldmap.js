@@ -15,7 +15,7 @@
  */
 import jsVectorMap from 'jsvectormap'
 import 'jsvectormap/dist/maps/world.js'
-import { COVERED, COVERED_MARKERS } from './covered-countries.js'
+import { COVERED as BASE_COVERED, COVERED_MARKERS } from './covered-countries.js'
 import examples from '@data/country-examples.json'
 
 /** Colors come from the stylesheet tokens so the map follows the theme. */
@@ -54,6 +54,10 @@ export function initWorldMap() {
 
   /** The bubble's own strings, translated by the build. */
   const strings = { label: container.dataset.tExample ?? '', noName: container.dataset.tNoName ?? '' }
+
+  /** Countries the build adds depending on the deployment's credentials (GB with HMRC in production). */
+  const extra = (container.dataset.coveredExtra ?? '').split(',').filter(Boolean)
+  const COVERED = [...BASE_COVERED, ...extra]
 
   const map = jsVectorMap({
     selector: container,

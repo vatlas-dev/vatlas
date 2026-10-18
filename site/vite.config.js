@@ -188,8 +188,18 @@ function baseVars(locale, t, i18n) {
      * i18next only runs at build time here, so the labels are passed in the page.
      */
     fmtLabels: escapeHtml(JSON.stringify(t[locale].fmt)),
+    /** Codes painted green on the home map on top of `covered-countries.js`. GB only when HMRC is live. */
+    mapCoveredExtra: site.hmrcLive ? 'GB' : '',
+    /** The coverage table's GB row, absent until HMRC is live. Its tokens are resolved by the next pass. */
+    gbCoverageRow: site.hmrcLive ? GB_COVERAGE_ROW : '',
   }
 }
+
+const GB_COVERAGE_ROW = `<tr>
+                  <th scope="row"><span class="flag" aria-hidden="true">🇬🇧</span>{{t.countries.GB}}</th>
+                  <td>{{t.homeCoverage.gbSource}}</td>
+                  <td>{{t.homeCoverage.gbWhy}}</td>
+                </tr>`
 
 /** <link rel="alternate" hreflang="..."> for one page, in every locale. */
 function alternates(page) {

@@ -96,6 +96,7 @@
     "SI": "Slovénie",
     "SE": "Suède",
     "XI": "Irlande du Nord",
+    "GB": "Royaume-Uni",
     "AU": "Australie",
     "BR": "Brésil",
     "JP": "Japon",
@@ -230,7 +231,9 @@
     "glSource": "CVR (Erhvervsstyrelsen), Groenland",
     "glWhy": "Le Groenland ne lève pas de TVA et ne tient aucun registre : depuis la dissolution du GER en 2018, ses sociétés sont dans le CVR danois, et c’est le siège qui distingue les deux pays.",
     "nzSource": "Registre NZBN (business.govt.nz)",
-    "nzWhy": "Le numéro que toutes les administrations citent, avec la forme juridique et toutes les adresses en cours ; ce n’est pas le numéro IRD, qui n’est pas public."
+    "nzWhy": "Le numéro que toutes les administrations citent, avec la forme juridique et toutes les adresses en cours ; ce n’est pas le numéro IRD, qui n’est pas public.",
+    "gbSource": "HMRC, Check a UK VAT number",
+    "gbWhy": "Le registre de la TVA lui-même, un VRN à la fois : la raison sociale et l’adresse enregistrées ; ni forme juridique, ni numéro Companies House."
   },
   "homeUsecases": {
     "title": "Quatre usages courants",

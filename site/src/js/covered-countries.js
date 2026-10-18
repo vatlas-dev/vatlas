@@ -10,7 +10,9 @@
 /**
  * Every covered country, alphabetical.
  *
- * Northern Ireland (XI) has no region on the map, so it is a marker below.
+ * Northern Ireland (XI) has no region on the map, so it is a marker below. GB is not listed: it
+ * depends on the deployment's HMRC credentials, so the build passes it on the map element
+ * (`data-covered-extra`, see `mapCoveredExtra` in vite.config.js).
  */
 export const COVERED = [
   'AT',
@@ -62,7 +64,7 @@ export const COVERED = [
 
 /**
  * Covered countries without a region on the map, drawn as dots: islands too small for the map
- * (MT, SG), or a part of a larger state (XI, in the United Kingdom, which stays grey).
+ * (MT, SG), or a part of a larger state (XI, in the United Kingdom, which is green only with HMRC in production).
  *
  * `name` is the code used to look up the example, as in COVERED.
  */

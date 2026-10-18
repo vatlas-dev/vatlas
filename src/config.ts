@@ -142,6 +142,16 @@ const envSchema = z
     AADE_PASSWORD: optionalFromEnv,
     GEMI_API_KEY: optionalFromEnv,
     NZBN_API_KEY: optionalFromEnv,
+    HMRC_CLIENT_ID: optionalFromEnv,
+    HMRC_CLIENT_SECRET: optionalFromEnv,
+    // The Developer Hub issues sandbox credentials first; production ones only after testing there.
+    // Production is never assumed: the site paints GB as covered only when it is set explicitly.
+    HMRC_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+    // Our own VRN, nine or twelve digits without `GB`. Turns the check into the verified one, which
+    // returns a consultation number.
+    HMRC_REQUESTER_VRN: optionalFromEnv.refine((value) => value === undefined || /^([0-9]{9}|[0-9]{12})$/.test(value), {
+      message: 'must be nine or twelve digits, without the GB prefix',
+    }),
   })
   .superRefine((env, ctx) => {
     // Checked at startup: a missing or malformed requester makes every VIES call fail with
@@ -272,6 +282,13 @@ export const config = {
     gemi: { apiKey: env.GEMI_API_KEY },
     /** New Zealand, NZBN API. */
     nzbn: { apiKey: env.NZBN_API_KEY },
+    /** United Kingdom, HMRC Check a UK VAT number v2. */
+    hmrc: {
+      clientId: env.HMRC_CLIENT_ID,
+      clientSecret: env.HMRC_CLIENT_SECRET,
+      environment: env.HMRC_ENVIRONMENT,
+      requesterVrn: env.HMRC_REQUESTER_VRN,
+    },
   },
 } as const;
 

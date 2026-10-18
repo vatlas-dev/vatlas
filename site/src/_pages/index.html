@@ -74,6 +74,7 @@
             aria-label="{{t.homeMap.alt}}"
             data-t-example="{{t.homeMap.example}}"
             data-t-no-name="{{t.homeMap.noName}}"
+            data-covered-extra="{{mapCoveredExtra}}"
           ></div>
           <ul class="worldmap__legend">
             <li><span class="worldmap__key worldmap__key--covered" aria-hidden="true"></span>{{t.homeMap.covered}}</li>
@@ -314,6 +315,7 @@
                   <td>INSEE SIRENE</td>
                   <td>{{t.homeCoverage.frWhy}}</td>
                 </tr>
+                {{gbCoverageRow}}
                 <tr>
                   <th scope="row"><span class="flag" aria-hidden="true">🇬🇱</span>{{t.countries.GL}}</th>
                   <td>{{t.homeCoverage.glSource}}</td>

@@ -34,6 +34,7 @@ import { vietqr } from './live/vn-vietqr.js';
 import { firs } from './live/ng-firs.js';
 import { sri } from './live/ec-sri.js';
 import { greenlandCvr } from './live/gl-cvr.js';
+import { hmrc } from './live/gb-hmrc.js';
 import type { BulkSourceAdapterInterface, LiveSourceAdapterInterface } from './types.js';
 
 /**
@@ -79,6 +80,7 @@ export const LIVE_SOURCES: LiveSourceAdapterInterface[] = [
   rasham,
   hacienda,
   nzbn,
+  hmrc,
   brreg,
   uid,
   vietqr,

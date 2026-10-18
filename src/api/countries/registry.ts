@@ -15,6 +15,7 @@ import { finland } from './fi.js';
 import { france } from './fr.js';
 import { germany } from './de.js';
 import { greece } from './el.js';
+import { greatBritain } from './gb.js';
 import { greenland } from './gl.js';
 import { hungary } from './hu.js';
 import { ireland } from './ie.js';
@@ -97,6 +98,7 @@ export const COUNTRIES: CountryAdapterInterface[] = [
   israel,
   costaRica,
   newZealand,
+  greatBritain,
   peru,
   canada,
   russia,

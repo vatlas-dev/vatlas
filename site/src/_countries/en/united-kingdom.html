@@ -1,0 +1,102 @@
+<!-- @meta
+{
+  "title": "UK VAT number (GB): format, check digits and HMRC lookup",
+  "description": "GB plus nine digits, issued by HMRC. How the VRN is built, how its check digits work, why VIES no longer answers for it, and what HMRC's Check a UK VAT number API returns since version 1 was withdrawn.",
+  "h1": "The UK VAT number (GB)",
+  "term": "UK VAT registration number",
+  "updated": "2026-10-19"
+}
+-->
+<main id="main">
+  <section class="section">
+    <div class="container content">
+      <div class="section__head">
+        <p class="eyebrow">United Kingdom · GB</p>
+        <h1>The UK VAT number (GB)</h1>
+        <p class="section__lead">Nine digits issued by HMRC, checked against one register only: HMRC's own. VIES stopped answering for Great Britain at Brexit, and the free HMRC lookup that replaced it for many was withdrawn in February 2025.</p>
+      </div>
+
+      <div class="keyfact">
+        <p><strong>Format:</strong> <code>GB</code> + 9 digits (also 12 digits, or <code>GD</code>/<code>HA</code> + 3)</p>
+        <p><strong>Example:</strong> <code>GB220430231</code></p>
+        <p><strong>Issued by:</strong> HM Revenue &amp; Customs (HMRC).</p>
+      </div>
+
+      <h2 id="format">The format</h2>
+      <p>HMRC calls it the VAT registration number, or <strong>VRN</strong>. Four shapes exist:</p>
+      <ul class="breakdown">
+        <li><b>GB + 9 digits</b><span>The standard form, by far the most common.</span></li>
+        <li><b>GB + 12 digits</b><span>A branch of a group or division registration: the 9-digit number plus a 3-digit branch code.</span></li>
+        <li><b>GBGD + 3 digits</b><span>Government departments, numbered below 500.</span></li>
+        <li><b>GBHA + 3 digits</b><span>Health authorities, numbered 500 and above.</span></li>
+      </ul>
+      <p>The last two digits of the nine are a check. Multiply the first seven by 8, 7, 6, 5, 4, 3 and 2, add the last two read as one number: the total is a multiple of 97. Numbers issued since 2010 use a second variant, where the total plus 55 is the multiple of 97, so a validator has to accept both. A number that passes neither was mistyped.</p>
+      <p>Formatting varies on invoices (<code>GB 220 4302 31</code> is the usual grouping) but only the digits count.</p>
+
+      <h2 id="vies">VIES no longer answers for GB</h2>
+      <p>Until the end of 2020, a GB number was checked in VIES like any member state's. Since 1 January 2021 it is not: VIES answers an error for every <code>GB</code> number, valid or not. The only register that knows whether a GB number is live is HMRC's.</p>
+      <div class="callout"><p><strong>Northern Ireland is the exception.</strong> Under the Windsor Framework, businesses moving goods between Northern Ireland and the EU use an <a href="/en/vat-number/northern-ireland/">XI number</a>, and XI numbers are still in VIES. The digits are usually the same as the GB number; the prefix is not interchangeable.</p></div>
+
+      <h2 id="find">Finding the business behind a number</h2>
+      <h3>HMRC, Check a UK VAT number</h3>
+      <p>HMRC answers one VRN at a time with the <strong>registered name and address</strong> of the business, and only for numbers currently registered. Version 1 of that API was open to anyone; it was <strong>removed on 17 February 2025</strong>. Version 2 is the same lookup behind OAuth: an application registered on the HMRC Developer Hub, tested in a sandbox, and production credentials granted after a review of about two weeks.</p>
+      <h3>The verified check</h3>
+      <p>Asked on behalf of a VAT-registered business, with its own VRN, HMRC also returns a <strong>consultation number</strong>: the reference that proves the check was made on that day, the counterpart of the one VIES issues for EU numbers.</p>
+      <h3>Companies House</h3>
+      <p>Companies House is free, complete and has an API, and it is keyed by <strong>company number</strong>. The VRN is issued by HMRC to the business, not to the company, and nothing published connects the two: a sole trader or a partnership has a VRN and no company number at all.</p>
+
+      <h2 id="pitfalls">UK-specific pitfalls</h2>
+      <ul>
+        <li><strong>VIES says nothing about GB.</strong> A GB number "rejected by VIES" says nothing about the number.</li>
+        <li><strong>A cancelled number looks like a typo.</strong> HMRC answers <code>404</code> for both a number that was never issued and one whose registration was cancelled.</li>
+        <li><strong>No legal form, no company number.</strong> HMRC returns a name and free address lines, nothing more. The town is whichever line comes last.</li>
+        <li><strong>GD and HA numbers are not looked up.</strong> The API accepts nine or twelve digits only.</li>
+        <li><strong>Anything built before February 2025 on the open API has stopped working.</strong> Version 1 answers no more.</li>
+      </ul>
+
+      <!-- @include partials/country/en.html -->
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container content">
+      <div class="section__head">
+        <p class="eyebrow">Frequently asked</p>
+        <h2>The UK VAT number in short</h2>
+      </div>
+      <div class="faq">
+        <details open>
+          <summary>How many digits does a UK VAT number have?</summary>
+          <p>Nine after the <code>GB</code> prefix, or twelve for a branch. Government departments and health authorities have <code>GD</code> or <code>HA</code> plus three digits.</p>
+        </details>
+        <details>
+          <summary>Can I check a UK VAT number in VIES?</summary>
+          <p>No, not since 1 January 2021. Only Northern Ireland's XI numbers are still in VIES.</p>
+        </details>
+        <details>
+          <summary>Is there still a free HMRC VAT number checker?</summary>
+          <p>The web form on GOV.UK remains, for one number at a time by hand. The open API behind it was withdrawn in February 2025; version 2 needs a registered application.</p>
+        </details>
+        <details>
+          <summary>Is the VAT number the Companies House number?</summary>
+          <p>No. The VRN is issued by HMRC, the company number by Companies House, and neither can be derived from the other.</p>
+        </details>
+        <details>
+          <summary>What is a consultation number?</summary>
+          <p>The reference HMRC issues for a verified check, made on behalf of a VAT-registered business. It proves the number was checked on that date.</p>
+        </details>
+      </div>
+
+      <h2>VAT numbers in other countries</h2>
+      <ul class="otherlinks">
+        <li><a href="/en/vat-number/northern-ireland/">Northern Ireland</a></li>
+        <li><a href="/en/vat-number/ireland/">Ireland</a></li>
+        <li><a href="/en/vat-number/france/">France</a></li>
+        <li><a href="/en/vat-number/germany/">Germany</a></li>
+        <li><a href="/en/vat-number/norway/">Norway</a></li>
+        <li><a href="/en/vat-number/">All countries</a></li>
+      </ul>
+      <p class="updated">Last updated 19 October 2026.</p>
+    </div>
+  </section>
+</main>

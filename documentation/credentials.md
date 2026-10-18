@@ -1,8 +1,9 @@
 # Credentials
 
 Some registers are free but need an account. All of them are optional: without credentials the
-source is skipped and the lookup falls back to VIES. New Zealand is the exception: there is no VIES
-outside the EU, so without `NZBN_API_KEY` New Zealand numbers answer `unavailable`.
+source is skipped and the lookup falls back to VIES. New Zealand and the United Kingdom are the
+exceptions: VIES does not answer for them, so without `NZBN_API_KEY` New Zealand numbers answer
+`unavailable`, and without the HMRC credentials GB numbers do too.
 
 | Country     | Variables                                   | Who can get one                      |
 | ----------- | ------------------------------------------- | ------------------------------------ |
@@ -12,6 +13,7 @@ outside the EU, so without `NZBN_API_KEY` New Zealand numbers answer `unavailabl
 | Greece      | `GEMI_API_KEY`                              | anyone, by email in 1-3 working days |
 | Greece      | `AADE_USER` / `AADE_PASSWORD`               | Greek taxpayers only (TAXISnet)      |
 | New Zealand | `NZBN_API_KEY`                              | anyone, self-service                 |
+| UK (GB)     | `HMRC_CLIENT_ID` / `HMRC_CLIENT_SECRET`     | anyone, reviewed in about 2 weeks    |
 
 ## Belgium: KBO / BCE open data
 
@@ -118,3 +120,54 @@ Notes:
 - The NZBN is not the tax number (the IRD number is not public), but it is the identifier used on
   invoices.
 - The bulk extract needs a separate application, so New Zealand is resolved on demand.
+
+## United Kingdom: HMRC Check a UK VAT number
+
+Version 1 of the API was open and was removed on 17 February 2025. Version 2 needs an application
+on the HMRC Developer Hub. Credentials come in two steps: sandbox first, production after review.
+
+1. Create an account at <https://developer.service.hmrc.gov.uk/developer/registration>.
+2. Under "View applications", add a **sandbox** application and subscribe it to
+   **Check a UK VAT number 2.0**. No redirect URI is needed: the API is application-restricted.
+3. Under "Client secrets", generate a secret. It is shown once only.
+4. Set the sandbox values:
+
+   ```
+   HMRC_CLIENT_ID=...
+   HMRC_CLIENT_SECRET=...
+   HMRC_ENVIRONMENT=sandbox
+   ```
+
+5. Check them. The token lasts four hours; the adapter keeps it in memory and asks for a new one
+   a minute before it expires:
+
+   ```bash
+   curl -s https://test-api.service.hmrc.gov.uk/oauth/token \
+     -d client_id="$HMRC_CLIENT_ID" -d client_secret="$HMRC_CLIENT_SECRET" \
+     -d grant_type=client_credentials -d scope=read:vat
+   npm run source -- GB553557881
+   ```
+
+   The sandbox only knows HMRC's test VRNs, listed in the API's "Testing" section. A real number
+   answers `not-found` there.
+
+6. Once tested in the sandbox, ask for production credentials from the application page and
+   accept the Terms of Use 2.0. HMRC reviews the request; count about two weeks. Then set the
+   production client id and secret and `HMRC_ENVIRONMENT=production`. The default is `sandbox`,
+   and the site paints GB green on the home map, and lists it in the coverage table, only when the
+   credentials are set and `HMRC_ENVIRONMENT=production`.
+
+Optional: `HMRC_REQUESTER_VRN`, your own VRN as nine or twelve digits without `GB`. The adapter then
+uses the verified check, and HMRC returns a consultation number published as `meta.proof`, so GB
+numbers can be asked with `?prefer=proof`. Without it the check is unverified and carries no proof.
+
+Notes:
+
+- An unknown or cancelled VRN answers 404, read as `not-found`. HMRC only answers for numbers
+  currently registered, so a found number is always `active`.
+- HMRC returns a name and up to five address lines, no legal form and no company number: the
+  Companies House number is not derivable from the VRN.
+- GD and HA numbers (government departments, health authorities) are not accepted by the API and
+  answer `not-found` without a call.
+- Rate limit: 3 requests per second per application. A 429 is retried.
+- Northern Ireland (`XI`) still goes through VIES.

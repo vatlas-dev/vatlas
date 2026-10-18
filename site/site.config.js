@@ -59,6 +59,15 @@ export const site = {
   },
 }
 
+/**
+ * Whether GB is served for real: HMRC credentials set, and for production. Sandbox credentials only
+ * answer HMRC's test numbers, so the home page shows GB as covered only in this case. Same
+ * variables as `src/config.ts`.
+ */
+site.hmrcLive =
+  Boolean(process.env.HMRC_CLIENT_ID?.trim() && process.env.HMRC_CLIENT_SECRET?.trim()) &&
+  process.env.HMRC_ENVIRONMENT?.trim() === 'production'
+
 /** Derived from `url`. */
 site.domain = new URL(site.url).host
 

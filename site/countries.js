@@ -330,6 +330,11 @@ export const countryGroups = [
     ],
   },
   {
+    // English only: HMRC publishes in English, and Welsh is not a language this site writes.
+    key: 'GB',
+    pages: [{ lang: 'en', slug: 'vat-number/united-kingdom', body: 'en/united-kingdom.html', name: 'United Kingdom' }],
+  },
+  {
     key: 'XI',
     pages: [
       { lang: 'en', slug: 'vat-number/northern-ireland', body: 'en/northern-ireland.html', name: 'Northern Ireland' },
