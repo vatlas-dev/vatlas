@@ -1,5 +1,5 @@
 {
-  "generated": "npm run country-examples - generated, do not edit. Last run 2026-09-17T09:38:58.992Z",
+  "generated": "npm run country-examples - generated, do not edit. Last run 2026-11-04T10:07:32.953Z",
   "endpoint": "http://localhost:3000/v1/lookup/{vatNumber}",
   "countries": {
     "AT": {
@@ -523,6 +523,34 @@
           "sourceDate": "2026-09-01",
           "sourceSince": "2026-09-01",
           "sourceUpdatedAt": "2025-12-06T07:38:49.000Z"
+        }
+      }
+    },
+    "GB": {
+      "vat": "GB220430231",
+      "fetchedAt": "2026-11-04T10:07:32.952Z",
+      "response": {
+        "data": {
+          "vatNumber": "GB220430231",
+          "countryCode": "GB",
+          "nationalNumber": "220430231",
+          "nationalId": "220430231",
+          "name": "TESCO PLC",
+          "legalForm": null,
+          "status": "active",
+          "address": {
+            "line1": "CIRRUS A",
+            "line2": "SHIRE PARK KESTREL WAY",
+            "postalCode": "AL7 1GA",
+            "city": "WELWYN GARDEN CITY",
+            "country": "GB"
+          }
+        },
+        "meta": {
+          "source": "HMRC",
+          "sourceDate": "2026-11-04",
+          "sourceSince": "2026-11-04",
+          "sourceUpdatedAt": null
         }
       }
     },
