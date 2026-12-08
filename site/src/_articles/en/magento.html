@@ -1,0 +1,129 @@
+<!-- @meta
+{
+  "title": "VAT number validation for Magento 2 (VIES, UK, Swiss and more)",
+  "description": "Validate B2B VAT numbers in Magento 2, Adobe Commerce and Mage-OS. A free extension: VIES replacement, checkout check, company autofill and audit trail.",
+  "h1": "VAT number validation for Magento 2",
+  "articleType": "TechArticle",
+  "updated": "2026-12-09"
+}
+-->
+<main id="main">
+  <section class="section">
+    <div class="container content">
+      <div class="section__head">
+        <p class="eyebrow">Guide · Magento</p>
+        <h1>VAT number validation for Magento 2</h1>
+        <p class="section__lead">
+          A free extension for Magento 2, Adobe Commerce and Mage-OS. Magento's VAT checks go
+          through {{siteName}}: they keep working when VIES is down, cover 45 countries, and fill
+          in the company.
+        </p>
+      </div>
+
+      <figure class="demo">
+        <img src="/guides/magento/storefront-checkout.jpg" width="1000" height="806"
+             alt="Magento checkout: the customer types a VAT number, clicks Check VAT number, and the company name and address fill themselves in." />
+        <figcaption>"Check VAT number" at checkout.</figcaption>
+      </figure>
+
+      <h2 id="why">Why not VIES alone</h2>
+      <p>
+        Magento checks VAT numbers against VIES to put business customers in the right customer
+        group. When VIES is down, the check fails and the customer pays VAT. Numbers outside the
+        EU are never checked, and VIES gives no company name for German numbers.
+        {{siteName}} also reads the national registers, so it still answers. See
+        <a href="{{versusUrl}}">{{siteName}} vs VIES</a>.
+      </p>
+
+      <h2 id="features">What you get</h2>
+      <ul>
+        <li><strong>Magento's own checks, through {{siteName}}.</strong> Customer group assignment, checkout validation and the admin "Validate VAT Number" buttons. Nothing else changes.</li>
+        <li><strong>45 countries</strong>: the EU, the UK, Switzerland, Norway, Australia and more.</li>
+        <li><strong>"Check VAT number" button</strong> at checkout, registration, on the account page and in the address book. A valid number fills in the company name and address.</li>
+        <li><strong>VAT Numbers grid</strong>: every number seen in orders and addresses, rechecked automatically, so a company that closes shows up.</li>
+        <li><strong>VAT status on orders</strong>, in the order grid and on the order page.</li>
+        <li><strong>Audit trail</strong>: every answer with its date, register and VIES consultation number, kept ten years, exportable to CSV.</li>
+      </ul>
+
+      <h2 id="install">Install</h2>
+      <div class="code" data-copy>
+<pre><code><span class="tok-cmd">composer</span> require vatlas/magento-module
+<span class="tok-cmd">bin/magento</span> setup:upgrade</code></pre>
+      </div>
+      <p>In production mode, also run <code>setup:di:compile</code> and <code>setup:static-content:deploy</code>.</p>
+
+      <h2 id="configure">Configure</h2>
+      <ol>
+        <li><a href="{{signupUrl}}">Create a {{siteName}} account</a> and copy your API key.</li>
+        <li>Paste it in <strong>Stores &gt; Configuration &gt; Customers &gt; Vatlas VAT Lookup</strong>, then click <strong>Test API key</strong>.</li>
+        <li>In <strong>Customer Configuration &gt; Create New Account Options</strong>, turn on <strong>Enable Automatic Assignment to Customer Group</strong>.</li>
+        <li>Show the VAT fields on the storefront: <strong>Show VAT Number on Storefront</strong> and <strong>Show Tax/VAT Number</strong>.</li>
+      </ol>
+      <p>The other settings have sensible defaults: 24-hour cache, recheck every 30 days, audit trail kept ten years.</p>
+
+      <figure class="demo">
+        <img src="/guides/magento/admin-vat-numbers.jpg" width="1000" height="590" loading="lazy" decoding="async"
+             alt="Magento admin, Customers > VAT Numbers: each VAT number with its status, company, address, register and next check date." />
+        <figcaption>Customers &gt; VAT Numbers.</figcaption>
+      </figure>
+
+      <h2 id="byte8">With Byte8 VAT Validator</h2>
+      <p>
+        <a href="https://byte8.io/integrations/vat-validator">Byte8 VAT Validator</a> checks
+        numbers for free against VIES, HMRC and the Swiss UID register. Install both, and
+        {{siteName}} takes over where Byte8 cannot: other countries, or when those services do not
+        answer. The company's name and address are still filled in.
+      </p>
+      <ol>
+        <li>Install both extensions and set your {{siteName}} API key.</li>
+        <li>In <strong>Stores &gt; Configuration &gt; Byte8 &gt; VAT Validator</strong>, set <strong>Ask a Fallback Resolver</strong> to Yes.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="container content">
+      <div class="section__head">
+        <h2>FAQ</h2>
+      </div>
+      <div class="faq">
+        <details open>
+          <summary>Is the extension free?</summary>
+          <p>
+            Yes, it is open source (MIT). Lookups use your {{siteName}} plan; the free plan
+            includes {{quotaFree}} a month, and answers are cached for 24 hours.
+          </p>
+        </details>
+        <details>
+          <summary>Does it work with Adobe Commerce and Mage-OS?</summary>
+          <p>Yes, version 2.4 with PHP 8.1 or later.</p>
+        </details>
+        <details>
+          <summary>What if a check fails at checkout?</summary>
+          <p>Nothing blocks the customer. Magento treats it as it treats a VIES outage, and the order goes through.</p>
+        </details>
+        <details>
+          <summary>Does it support Hyvä?</summary>
+          <p>
+            Everything but the storefront "Check VAT number" button, which needs Luma, Blank or a
+            theme built on them.
+          </p>
+        </details>
+        <details>
+          <summary>Can I keep proof for a tax audit?</summary>
+          <p>
+            Yes. Turn on <strong>Ask for a VIES consultation number</strong>: EU answers then carry
+            one when VIES gives it, and the audit trail keeps it with the date.
+          </p>
+        </details>
+      </div>
+
+      <ul class="otherlinks">
+        <li><a href="https://github.com/vatlas-dev/magento-module">Documentation on GitHub</a></li>
+        <li><a href="https://packagist.org/packages/vatlas/magento-module">Packagist</a></li>
+        <li><a href="{{pricingUrl}}">Pricing</a></li>
+      </ul>
+      <p class="updated">Last updated 9 December 2026.</p>
+    </div>
+  </section>
+</main>

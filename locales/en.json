@@ -65,7 +65,8 @@
     "benchmarks": "Benchmarks",
     "versus": "{{siteName}} vs VIES",
     "discord": "Discord",
-    "github": "GitHub"
+    "github": "GitHub",
+    "magento": "Magento extension"
   },
   "countries": {
     "FR": "France",
@@ -245,6 +246,17 @@
     "c3Text": "The user types their VAT number and the rest of the form fills itself: legal name, address, national identifier. Five fewer inputs, the typos that came with them, and an address written the way the register writes it.",
     "c4Title": "CRM enrichment",
     "c4Text": "Replay your account base to normalise legal names and addresses, and spot companies that are no longer active. The national identifier on each account is also what ties it back to your billing."
+  },
+  "homeIntegrations": {
+    "title": "Integrations",
+    "magentoTitle": "Magento 2",
+    "magentoText": "A free extension for Magento 2, Adobe Commerce and Mage-OS: VAT checks at checkout that keep working when VIES is down, company autofill and an audit trail.",
+    "magentoLink": "Install the Magento extension"
+  },
+  "homePartners": {
+    "title": "Partners",
+    "lead": "Tools that work with {{siteName}}.",
+    "byte8Alt": "Byte8, VAT Validator for Magento"
   },
   "pricing": {
     "title": "Pricing · {{siteName}}",

@@ -181,6 +181,8 @@ function baseVars(locale, t, i18n) {
     countryHubUrl: hubUrlFor(locale),
     /** The hub of the guides. See articles.js. */
     guidesUrl: articleHubUrlFor(locale),
+    /** The Magento extension guide. English only, so every locale links to it. */
+    magentoUrl: '/en/guides/magento-vat-number-validation/',
     /**
      * The whole `fmt` group as JSON, for the "try it" box.
      *

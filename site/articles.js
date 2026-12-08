@@ -97,6 +97,17 @@ export const articleGroups = [
       },
     ],
   },
+  {
+    key: 'magento',
+    pages: [
+      {
+        lang: 'en',
+        slug: 'guides/magento-vat-number-validation',
+        body: 'en/magento.html',
+        name: 'VAT validation for Magento',
+      },
+    ],
+  },
 ]
 
 /** Hub first, so the sitemap lists the parent before its children. */

@@ -964,7 +964,8 @@ pre {
   margin: 0 0 var(--sp-5);
 }
 
-.demo video {
+.demo video,
+.demo img {
   display: block;
   width: 100%;
   height: auto;

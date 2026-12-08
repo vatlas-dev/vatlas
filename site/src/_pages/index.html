@@ -406,6 +406,42 @@
           </div>
         </div>
       </section>
+
+      <!-- Integrations -->
+      <section class="section section--alt" id="integrations">
+        <div class="container">
+          <div class="section__head">
+            <h2>{{t.homeIntegrations.title}}</h2>
+          </div>
+          <div class="usecases">
+            <article class="usecase">
+              <h3 class="usecase__title"><a href="{{magentoUrl}}">{{t.homeIntegrations.magentoTitle}}</a></h3>
+              <p class="usecase__text">
+                {{t.homeIntegrations.magentoText}}
+                <a href="{{magentoUrl}}">{{t.homeIntegrations.magentoLink}}</a>
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Partners: plain links, as agreed with each partner. -->
+      <section class="section" id="partners">
+        <div class="container">
+          <div class="section__head">
+            <h2>{{t.homePartners.title}}</h2>
+            <p class="section__lead">{{t.homePartners.lead}}</p>
+          </div>
+          <ul class="partners">
+            <li>
+              <a class="partner" href="https://byte8.io/integrations/vat-validator" target="_blank" rel="noopener">
+                <img src="/partners/byte8.svg" width="80" height="80" loading="lazy" decoding="async"
+                     alt="{{t.homePartners.byte8Alt}}" />
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
     </main>
 
     <!-- @include partials/cta.html -->

@@ -65,7 +65,8 @@
     "benchmarks": "Benchmarks",
     "versus": "{{siteName}} vs VIES",
     "discord": "Discord",
-    "github": "GitHub"
+    "github": "GitHub",
+    "magento": "Extension Magento"
   },
   "countries": {
     "FR": "France",
@@ -245,6 +246,17 @@
     "c3Text": "L’utilisateur saisit son numéro de TVA, le reste du formulaire se remplit : raison sociale, adresse, identifiant national. Cinq champs de saisie en moins, les fautes de frappe avec, et une adresse écrite comme le registre l’écrit.",
     "c4Title": "Enrichissement CRM",
     "c4Text": "Rejouez votre base de comptes pour normaliser les raisons sociales et les adresses, et repérer les sociétés qui ne sont plus actives. L’identifiant national attaché à chaque compte est aussi ce qui permet de le rapprocher de votre facturation."
+  },
+  "homeIntegrations": {
+    "title": "Intégrations",
+    "magentoTitle": "Magento 2",
+    "magentoText": "Une extension gratuite pour Magento 2, Adobe Commerce et Mage-OS : vérification TVA au checkout qui fonctionne même quand VIES est en panne, préremplissage de la société et journal d’audit.",
+    "magentoLink": "Installer l’extension Magento"
+  },
+  "homePartners": {
+    "title": "Partenaires",
+    "lead": "Des outils qui fonctionnent avec {{siteName}}.",
+    "byte8Alt": "Byte8, VAT Validator pour Magento"
   },
   "pricing": {
     "title": "Tarifs · {{siteName}}",
