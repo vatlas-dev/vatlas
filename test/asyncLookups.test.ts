@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config.js';
-import { isAnswered, isReportUsable, nextRetryAt } from '../src/services/asyncLookups.js';
+import { isAnswered, isHopeless, isReportUsable, lookupOptionsFor, nextRetryAt } from '../src/services/asyncLookups.js';
 import { hasChanged, monitorLimitFor } from '../src/services/monitors.js';
 import type { LookupOutcome } from '../src/api/resolve.js';
 import type { AllLookupReport } from '../src/api/resolveAll.js';
@@ -67,6 +67,39 @@ describe('isAnswered', () => {
 
   it('retries only an unreachable source, which is what the feature exists for', () => {
     expect(isAnswered(outcome('unavailable'))).toBe(false);
+  });
+});
+
+/** The stored `kind` replays the synchronous call it was queued from. */
+describe('lookupOptionsFor', () => {
+  it('replays each single-answer kind', () => {
+    expect(lookupOptionsFor('single')).toEqual({ prefer: 'completeness', requireProof: false });
+    expect(lookupOptionsFor('proof')).toEqual({ prefer: 'proof', requireProof: false });
+    expect(lookupOptionsFor('required')).toEqual({ prefer: 'proof', requireProof: true });
+  });
+});
+
+/** A required proof nothing can issue would otherwise be retried for a week, and refunded anyway. */
+describe('isHopeless', () => {
+  const vat = { formatted: 'NO123456785', countryCode: 'NO', nationalNumber: '123456785' };
+  const unavailable = (fault: string): LookupOutcome =>
+    ({ status: 'unavailable', failure: { fault, attempts: 0 }, vat, consulted: [] }) as unknown as LookupOutcome;
+
+  it('gives up on a required proof that no source of the country can issue', () => {
+    expect(isHopeless(unavailable('NO_PROOF_SOURCE'), 'required')).toBe(true);
+    expect(isHopeless(unavailable('SOURCE_NOT_CONFIGURED'), 'required')).toBe(true);
+  });
+
+  it('keeps retrying what a later attempt may change', () => {
+    // VIES may issue a number next time, or come back up.
+    expect(isHopeless(unavailable('NO_CONSULTATION_NUMBER'), 'required')).toBe(false);
+    expect(isHopeless(unavailable('MS_UNAVAILABLE'), 'required')).toBe(false);
+  });
+
+  it('only applies to a required proof', () => {
+    expect(isHopeless(unavailable('NO_PROOF_SOURCE'), 'proof')).toBe(false);
+    expect(isHopeless(unavailable('NO_PROOF_SOURCE'), 'single')).toBe(false);
+    expect(isHopeless({ status: 'found', vat, consulted: [] } as unknown as LookupOutcome, 'required')).toBe(false);
   });
 });
 

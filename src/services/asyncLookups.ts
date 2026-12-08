@@ -2,9 +2,12 @@ import { config } from '../config.js';
 import { getPrisma } from '../db/prisma.js';
 import { type Prisma } from '../generated/prisma/client.js';
 import { logger } from '../lib/logger.js';
+import type { LookupKind } from '../db/companyRepository.js';
 import { lookupVat, type LookupOutcome } from '../api/resolve.js';
 import { lookupVatAll, type AllLookupReport } from '../api/resolveAll.js';
 import { serialize, serializeAll, toApiError } from '../api/serialize.js';
+import type { Preference } from '../api/countries/pick.js';
+import { PERMANENT_PROOF_FAULTS } from '../api/sources/types.js';
 import { InvalidVatError, normalizeVatInput, parseVatNumber } from '../vat/parse.js';
 import { assertPublicUrl, callbackSecret, deliver, resolveCallbackUrl } from './callbacks.js';
 import { peek, refund, type Plan } from './usage.js';
@@ -22,7 +25,7 @@ import { peek, refund, type Plan } from './usage.js';
 const asyncLogger = logger.child({ component: 'asyncLookups' });
 
 /** Which call: same values as `log_lookup.kind`. */
-export type AsyncKind = 'single' | 'proof' | 'all';
+export type AsyncKind = LookupKind;
 
 /** The first retry delay. It doubles from here. */
 const BASE_BACKOFF_MS = 10 * 60 * 1000;
@@ -50,10 +53,25 @@ export function nextRetryAt(attempts: number, now: Date = new Date(), random: ()
  * For a plain or proof lookup, this matches what `countsAgainstQuota` bills: `found`,
  * `not-registered` (a real answer) and `not-found` (nothing left to ask).
  *
- * Only `unavailable` is retried, including `PROOF_UNAVAILABLE`.
+ * Only `unavailable` is retried, including `PROOF_UNAVAILABLE` under `?requireProof`, unless
+ * `isHopeless`.
  */
 export function isAnswered(outcome: LookupOutcome): boolean {
   return outcome.status !== 'unavailable';
+}
+
+/**
+ * Whether no retry can ever answer it: a required proof that nothing this deployment serves for
+ * the country can issue. Given up on at once and refunded, rather than retried for a week.
+ */
+export function isHopeless(outcome: LookupOutcome, kind: string): boolean {
+  return kind === 'required' && outcome.status === 'unavailable' && PERMANENT_PROOF_FAULTS.has(outcome.failure.fault);
+}
+
+/** The `lookupVat` options of a single-answer kind, the same as its synchronous call. */
+export function lookupOptionsFor(kind: string): { prefer: Preference; requireProof: boolean } {
+  const requireProof = kind === 'required';
+  return { prefer: kind === 'proof' || requireProof ? 'proof' : 'completeness', requireProof };
 }
 
 /**
@@ -253,7 +271,10 @@ export async function runDueLookups(options: { dryRun?: boolean; limit?: number 
       if (options.dryRun) continue;
 
       const attempted = await attempt(lookup);
-      if (attempted.answered) {
+      if (attempted.hopeless) {
+        report.expired += 1;
+        await giveUp(lookup, report, { body: attempted.hopeless, attempts: lookup.attempts + 1 });
+      } else if (attempted.answered) {
         report.answered += 1;
         await complete(lookup, attempted.response!, 'lookup.completed', report, lookup.attempts + 1);
       } else {
@@ -311,7 +332,12 @@ interface DueLookup {
  * One attempt, recorded in `user_async_lookup_attempt` whatever the result, successes included, so
  * the full story is visible.
  */
-async function attempt(lookup: DueLookup): Promise<{ answered: boolean; response?: Record<string, unknown> }> {
+async function attempt(lookup: DueLookup): Promise<{
+  answered: boolean;
+  response?: Record<string, unknown>;
+  /** The error to give up with, when no retry can answer. */
+  hopeless?: Record<string, unknown>;
+}> {
   const startedAt = performance.now();
   const caller = { userId: lookup.userId };
 
@@ -329,10 +355,10 @@ async function attempt(lookup: DueLookup): Promise<{ answered: boolean; response
       return usable ? { answered: true, response: serializeAll(report) } : { answered: false };
     }
 
-    const prefer = lookup.kind === 'proof' ? ('proof' as const) : ('completeness' as const);
-    const outcome = await lookupVat(lookup.vatNumber, caller, { prefer });
+    const { prefer, requireProof } = lookupOptionsFor(lookup.kind);
+    const outcome = await lookupVat(lookup.vatNumber, caller, { prefer, requireProof });
     const answered = isAnswered(outcome);
-    const failure = outcome.status === 'found' ? null : toApiError(outcome, prefer);
+    const failure = outcome.status === 'found' ? null : toApiError(outcome, { requireProof });
 
     await recordAttempt(lookup.id, {
       outcome: outcome.status,
@@ -342,6 +368,7 @@ async function attempt(lookup: DueLookup): Promise<{ answered: boolean; response
       durationMs: Math.round(performance.now() - startedAt),
     });
 
+    if (isHopeless(outcome, lookup.kind)) return { answered: false, hopeless: failure!.toBody() };
     if (!answered) return { answered: false };
     return {
       answered: true,
@@ -425,15 +452,20 @@ async function complete(
 }
 
 /**
- * A week of attempts without an answer.
+ * A week of attempts without an answer, or one attempt no retry can change (`isHopeless`).
  *
  * In this order: the row is closed as `failed`, a `lookup.failed` payload is sent so the caller
  * knows the wait is over, and the credit is refunded.
  *
  * `peek` loads the account's counter in this process for the refund. The CLI flushes it on exit.
  */
-async function giveUp(lookup: DueLookup, report: AsyncReport): Promise<void> {
-  const body = {
+async function giveUp(
+  lookup: DueLookup,
+  report: AsyncReport,
+  // By default the week ran out. A hopeless attempt gives its own error and counts itself.
+  early?: { body: Record<string, unknown>; attempts: number },
+): Promise<void> {
+  const body = early?.body ?? {
     error: {
       code: 'SOURCE_UNAVAILABLE',
       message:
@@ -442,7 +474,7 @@ async function giveUp(lookup: DueLookup, report: AsyncReport): Promise<void> {
     },
   };
 
-  await complete(lookup, body, 'lookup.failed', report, lookup.attempts);
+  await complete(lookup, body, 'lookup.failed', report, early?.attempts ?? lookup.attempts);
 
   await peek(lookup.userId, lookup.account.plan);
   // Dated by when the unit was taken (the creation day, possibly last month). `refund` ignores charges
@@ -450,6 +482,6 @@ async function giveUp(lookup: DueLookup, report: AsyncReport): Promise<void> {
   refund(lookup.userId, lookup.createdAt, 1);
   asyncLogger.info(
     { lookup: lookup.publicId, vatNumber: lookup.vatNumber },
-    'asynchronous lookup expired; credit refunded',
+    early ? 'asynchronous lookup cannot be answered; credit refunded' : 'asynchronous lookup expired; credit refunded',
   );
 }

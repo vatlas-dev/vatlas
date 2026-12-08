@@ -31,7 +31,7 @@ and compares `payloadHash()` with `user_monitor.last_payload_hash`.
 When a source is down, an async lookup retries it for the caller.
 
 ```
-POST   /v1/lookup-async/:vatNumber              -> 202, ?prefer=proof for a proof
+POST   /v1/lookup-async/:vatNumber              -> 202, ?prefer=proof or ?requireProof
 POST   /v1/lookup-async-all/:vatNumber          -> 202, every source at once
 GET    /v1/lookup-async?status=pending&limit=25&before=...
 GET    /v1/lookup-async/id/:publicId            -> attempts, deliveries and answer
@@ -47,6 +47,9 @@ DELETE /v1/lookup-async/id/:publicId
 - It costs one unit at creation. After `ASYNC_LOOKUP_MAX_DAYS` without an answer, the lookup is
   marked `failed`, a `lookup.failed` event is sent and the unit is refunded. Deleting a lookup
   refunds nothing.
+- Under `?requireProof`, a `PROOF_UNAVAILABLE` no retry can change (`NO_PROOF_SOURCE`: nothing
+  issues a proof for that country, or `SOURCE_NOT_CONFIGURED`) ends the lookup at the first
+  attempt the same way: `failed`, `lookup.failed` with that error, unit refunded.
 
 ## Callbacks
 

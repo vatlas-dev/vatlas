@@ -17,6 +17,7 @@
           <p class="docs__nav-group">{{t.docsToc.groupLookup}}</p>
           <a href="#lookup"><span class="docs__nav-verb" data-method="GET">GET</span>{{t.docsToc.lookup}}</a>
           <a href="#lookup-proof">{{t.docsToc.lookupProof}}</a>
+          <a href="#lookup-require-proof">{{t.docsToc.lookupRequireProof}}</a>
           <a href="#lookup-all"><span class="docs__nav-verb" data-method="GET">GET</span>{{t.docsToc.lookupAll}}</a>
           <a href="#fields">{{t.docsToc.fields}}</a>
 
@@ -121,6 +122,11 @@
                     <td>{{t.docsLookup.historyParamType}}</td>
                     <td>{{t.docsLookup.historyParamDesc}}</td>
                   </tr>
+                  <tr>
+                    <th scope="row"><code>requireProof</code></th>
+                    <td>{{t.docsLookup.requireProofParamType}}</td>
+                    <td>{{t.docsLookup.requireProofParamDesc}}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -181,6 +187,13 @@
   <span class="tok-flag">-H</span> <span class="tok-str">"Authorization: Bearer $VATLAS_KEY"</span></code></pre>
             </div>
             <p>{{t.docsLookup.requireCost}}</p>
+
+            <h3 id="lookup-require-proof">{{t.docsLookup.strictTitle}}</h3>
+            <p>{{t.docsLookup.strictText}}</p>
+            <div class="code" data-copy>
+<pre><code><span class="tok-cmd">curl</span> <span class="tok-str">"{{apiBase}}/v1/lookup/FR08000325175?requireProof"</span> \
+  <span class="tok-flag">-H</span> <span class="tok-str">"Authorization: Bearer $VATLAS_KEY"</span></code></pre>
+            </div>
 
             <div class="callout">
               <p><strong>{{t.docsLookup.calloutTitle}}</strong> {{t.docsLookup.calloutText}}</p>

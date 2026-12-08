@@ -4,7 +4,7 @@ import type { AuditLookup } from '../generated/prisma/client.js';
 import { logger } from '../lib/logger.js';
 import type { Preference } from '../api/countries/pick.js';
 import type { AllLookupReport } from '../api/resolveAll.js';
-import type { LookupCaller, LookupOutcome } from '../api/resolve.js';
+import { lookupKind, type LookupCaller, type LookupOutcome } from '../api/resolve.js';
 
 /**
  * The audit trail: what the API answered, kept so it can be shown again.
@@ -35,7 +35,7 @@ export function auditEntryFrom(
   response: unknown,
   httpStatus: number,
   caller: LookupCaller,
-  options: { prefer?: Preference } = {},
+  options: { prefer?: Preference; requireProof?: boolean } = {},
 ): AuditLookupEntry | null {
   if (caller.userId === undefined) return null;
 
@@ -44,8 +44,8 @@ export function auditEntryFrom(
     secretKeyId: caller.secretKeyId ?? null,
     vatNumber: outcome.vat.formatted,
     httpStatus,
-    // Tagged so the customer can see which calls were made with `?prefer=proof`.
-    kind: options.prefer === 'proof' ? ('proof' as const) : ('single' as const),
+    // Tagged so the customer can see which calls asked for a proof.
+    kind: lookupKind(options.prefer, options.requireProof),
     sources: sourcesOf(outcome),
     response,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serialize, serializeAll, toApiError } from '../src/api/routes.js';
+import { readProofQuery, refuseProofQuery, serialize, serializeAll, toApiError } from '../src/api/routes.js';
 import type { SourceHistory } from '../src/api/countries/types.js';
 import type { LookupOutcome } from '../src/api/resolve.js';
 import { asDay, type CompanyStatement, type StoredStatement } from '../src/api/types.js';
@@ -294,19 +294,68 @@ describe('the error envelope', () => {
 
     // Both are 503 and say nothing about the number, but this one may have come with a valid answer,
     // refused because a proof was required.
-    expect(toApiError(unproved, 'proof').toBody()).toMatchObject({ error: { code: 'PROOF_UNAVAILABLE' } });
-    expect(toApiError(unproved, 'proof').status).toBe(503);
+    expect(toApiError(unproved, { requireProof: true }).toBody()).toMatchObject({
+      error: { code: 'PROOF_UNAVAILABLE' },
+    });
+    expect(toApiError(unproved, { requireProof: true }).status).toBe(503);
 
     // A deployment without any proof-issuing source gives the same answer. `log_lookup.fault` tells
     // them apart.
     const notConfigured = { ...unproved, failure: { fault: 'SOURCE_NOT_CONFIGURED', attempts: 0 } };
-    expect(toApiError(notConfigured, 'proof').toBody()).toMatchObject({ error: { code: 'PROOF_UNAVAILABLE' } });
+    expect(toApiError(notConfigured, { requireProof: true }).toBody()).toMatchObject({
+      error: { code: 'PROOF_UNAVAILABLE' },
+    });
 
     // A member state that did not answer keeps its usual code.
     const outage = { ...unproved, failure: { fault: 'MS_UNAVAILABLE', attempts: 4 } };
-    expect(toApiError(outage, 'proof').toBody()).toMatchObject({ error: { code: 'SOURCE_UNAVAILABLE' } });
+    expect(toApiError(outage, { requireProof: true }).toBody()).toMatchObject({
+      error: { code: 'SOURCE_UNAVAILABLE' },
+    });
+
+    // So does a country with no source that can prove anything.
+    const noProver = { ...unproved, failure: { fault: 'NO_PROOF_SOURCE', attempts: 0 } };
+    expect(toApiError(noProver, { requireProof: true }).toBody()).toMatchObject({
+      error: { code: 'PROOF_UNAVAILABLE' },
+    });
 
     // Without the parameter nothing changes.
     expect(toApiError(unproved).toBody()).toMatchObject({ error: { code: 'SOURCE_UNAVAILABLE' } });
+  });
+});
+
+describe('the proof query parameters', () => {
+  const code = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return (error as { status: number; code: string }).status;
+    }
+    return null;
+  };
+
+  it('reads prefer alone', () => {
+    expect(readProofQuery({})).toEqual({ prefer: 'completeness', requireProof: false });
+    expect(readProofQuery({ prefer: 'proof' })).toEqual({ prefer: 'proof', requireProof: false });
+  });
+
+  it('reads requireProof as a flag that implies prefer=proof', () => {
+    expect(readProofQuery({ requireProof: '' })).toEqual({ prefer: 'proof', requireProof: true });
+    expect(readProofQuery({ requireProof: 'true', prefer: 'proof' })).toEqual({ prefer: 'proof', requireProof: true });
+    expect(readProofQuery({ requireProof: 'false' })).toEqual({ prefer: 'completeness', requireProof: false });
+  });
+
+  it('refuses requireProof with prefer=completeness, and a flag with a value', () => {
+    expect(code(() => readProofQuery({ requireProof: '', prefer: 'completeness' }))).toBe(400);
+    expect(code(() => readProofQuery({ requireProof: 'yes' }))).toBe(400);
+  });
+
+  it('reads an empty prefer beside requireProof as no preference written', () => {
+    expect(readProofQuery({ requireProof: '', prefer: '' })).toEqual({ prefer: 'proof', requireProof: true });
+  });
+
+  it('refuses both parameters where they mean nothing', () => {
+    expect(code(() => refuseProofQuery({}, '/v1/lookup-all'))).toBeNull();
+    expect(code(() => refuseProofQuery({ prefer: 'proof' }, '/v1/lookup-all'))).toBe(400);
+    expect(code(() => refuseProofQuery({ requireProof: '' }, '/v1/lookup-all'))).toBe(400);
   });
 });

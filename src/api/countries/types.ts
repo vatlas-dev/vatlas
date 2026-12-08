@@ -5,11 +5,12 @@ import type { ParsedVat } from '../../vat/parse.js';
 import { names, pick, type Candidate, type Preference } from './pick.js';
 import type { SourceTrace } from '../trace.js';
 import { asDay, today, type CompanyStatement, type StatementInput, type StoredStatement } from '../types.js';
-import type {
-  BulkSourceAdapterInterface,
-  LiveAnswer,
-  LiveSourceAdapterInterface,
-  SourceFailure,
+import {
+  PROOF_FAULTS,
+  type BulkSourceAdapterInterface,
+  type LiveAnswer,
+  type LiveSourceAdapterInterface,
+  type SourceFailure,
 } from '../sources/types.js';
 
 /**
@@ -28,6 +29,25 @@ import type {
 
 const countryLogger = logger.child({ component: 'country' });
 
+/** How one walk over the sources runs. */
+interface WalkOptions {
+  /** Only the sources that issue a proof, storage skipped, and an answer without proof refused. */
+  proofOnly: boolean;
+  /** What an earlier walk of the same lookup gathered: its answers count, its sources are not asked again. */
+  after?: Walk;
+}
+
+/** What one walk gathered. */
+interface Walk {
+  candidates: Candidate[];
+  /** The first outage met, reported if nothing answers. */
+  failure: SourceFailure | null;
+  /** Live sources asked by this walk. */
+  asked: Set<string>;
+  /** Of those, the ones that did not answer. */
+  unanswered: Set<string>;
+}
+
 /** What a resolution gives the country for one lookup. */
 export interface ResolveContext {
   deadline: number;
@@ -35,12 +55,18 @@ export interface ResolveContext {
   /**
    * What the caller wants favoured (`?prefer`), `completeness` by default.
    *
-   * `proof`: only sources that issue a proof are asked, a statement with a proof beats any without,
-   * and an answer without one is reported as unavailable.
-   *
    * `completeness`: every source of the country, and the most complete answer wins.
+   *
+   * `proof`: the sources that issue a proof are asked first, skipping storage. When none of them
+   * gives an answer with a proof, the lookup goes on as with `completeness`, without asking them
+   * again.
    */
   prefer: Preference;
+  /**
+   * `?requireProof`: like `prefer: 'proof'`, without the fallback. An answer without a proof is
+   * reported as unavailable. Only read with `prefer: 'proof'`.
+   */
+  requireProof?: boolean;
   /**
    * Whether the caller wants the history (`?history`).
    *
@@ -151,22 +177,47 @@ export class BaseCountryAdapter implements CountryAdapterInterface {
     return [...new Set([...this.bulkSources, ...this.liveSources].map((source) => source.id))];
   }
 
-  /**
-   * The live sources usable for this call: configured, and able to issue a proof under
-   * `?prefer=proof`.
-   */
-  protected usable(
-    sources: readonly LiveSourceAdapterInterface[],
-    context: ResolveContext,
-  ): LiveSourceAdapterInterface[] {
-    return sources.filter((source) => source.available && (context.prefer !== 'proof' || source.issuesProof));
+  /** The live sources usable for this walk: configured, and able to issue a proof when only those count. */
+  protected usable(sources: readonly LiveSourceAdapterInterface[], proofOnly: boolean): LiveSourceAdapterInterface[] {
+    return sources.filter((source) => source.available && (!proofOnly || source.issuesProof));
   }
 
+  /**
+   * One answer. With `prefer: 'proof'`, two walks: the sources that issue a proof, then, when they
+   * gave no answer with a proof and none is required, every other source as with `completeness`.
+   */
   async resolve(vat: ParsedVat, context: ResolveContext): Promise<CountryVerdict> {
-    // A proof lookup skips storage: a stored row carries no proof that a check was made today.
-    const stored = context.prefer === 'proof' ? new Map<string, StoredStatement>() : await this.storedFor(vat, context);
+    if (context.prefer !== 'proof')
+      return this.conclude(await this.walk(vat, context, { proofOnly: false }), context, false);
+
+    const proofWalk = await this.walk(vat, context, { proofOnly: true });
+    const proved = this.conclude(proofWalk, context, true);
+    if (context.requireProof || proved.status === 'found' || proved.status === 'not-registered') return proved;
+
+    // No proof. The answer without one, from storage and the other sources, keeping what the proof
+    // sources just said rather than asking them again.
+    return this.conclude(await this.walk(vat, context, { proofOnly: false, after: proofWalk }), context, false);
+  }
+
+  private async walk(vat: ParsedVat, context: ResolveContext, options: WalkOptions): Promise<Walk> {
+    const { proofOnly, after } = options;
+    const live = [...this.usable(this.early, proofOnly), ...this.usable(this.late, proofOnly)];
+    const walk: Walk = {
+      // An answer without a proof from the first walk still counts. Its outage only if it was one.
+      candidates: [...(after?.candidates ?? [])],
+      failure: after?.failure && !PROOF_FAULTS.has(after.failure.fault) ? after.failure : null,
+      asked: new Set(),
+      unanswered: new Set(),
+    };
+    if (proofOnly && live.length === 0) {
+      walk.failure = { fault: 'NO_PROOF_SOURCE', attempts: 0 };
+      return walk;
+    }
+
+    // A proof walk skips storage: a stored row carries no proof that a check was made today.
+    const stored = proofOnly ? new Map<string, StoredStatement>() : await this.storedFor(vat, context);
     const cutoff = staleBefore();
-    const candidates: Candidate[] = [];
+    const { candidates } = walk;
 
     // Everything storage already answers. Bulk statements never expire, live ones only count while
     // fresh.
@@ -174,22 +225,35 @@ export class BaseCountryAdapter implements CountryAdapterInterface {
       const statement = stored.get(source.id);
       if (statement) candidates.push({ statement, stored: true, bulk: true });
     }
-    const live = [...this.usable(this.early, context), ...this.usable(this.late, context)];
     for (const source of live) {
       const statement = stored.get(source.id);
+      if (after?.asked.has(source.id)) {
+        // Already in the candidates if the first walk got an answer. If it did not, a fresh stored
+        // one counts, as in a plain lookup.
+        if (statement && after.unanswered.has(source.id) && statement.dateEnd >= cutoff)
+          candidates.push({ statement, stored: true, bulk: false });
+        continue;
+      }
       // `dateEnd`, not `dateStart`: a plateau opened in June and confirmed since is fresh.
       if (statement && statement.dateEnd >= cutoff) candidates.push({ statement, stored: true, bulk: false });
     }
 
     // If storage already names the company, no live call is needed. A stored `not_registered` does not
     // count: the source is asked again in case it changed.
-    let failure: SourceFailure | null = null;
     if (!this.answers(candidates)) {
       for (const source of live) {
         const held = stored.get(source.id);
+        if (after?.asked.has(source.id)) {
+          // Asked a moment ago by this lookup. If it did not answer, an old answer beats none. A fresh
+          // one is already in.
+          if (held && after.unanswered.has(source.id) && held.dateEnd < cutoff)
+            candidates.push({ statement: held, stored: true, bulk: false });
+          continue;
+        }
         // Skipped above because it was fresh.
         if (held && held.dateEnd >= cutoff) continue;
 
+        walk.asked.add(source.id);
         const answer = await source.fetch(vat, context);
         const statement = await this.persist(vat, source.id, answer);
         if (statement) {
@@ -201,14 +265,15 @@ export class BaseCountryAdapter implements CountryAdapterInterface {
         }
 
         if (answer.status === 'unavailable') {
-          failure ??= answer.failure;
+          walk.failure ??= answer.failure;
+          walk.unanswered.add(source.id);
           // The source did not answer, but an old answer beats none. `date` tells the caller how old it is.
           if (held) candidates.push({ statement: held, stored: true, bulk: false });
         }
       }
     }
 
-    return this.conclude(candidates, failure, context);
+    return walk;
   }
 
   /**
@@ -224,9 +289,9 @@ export class BaseCountryAdapter implements CountryAdapterInterface {
     return candidates.some((candidate) => names(candidate.statement));
   }
 
-  private conclude(candidates: Candidate[], failure: SourceFailure | null, context: ResolveContext): CountryVerdict {
+  private conclude({ candidates, failure }: Walk, context: ResolveContext, proofOnly: boolean): CountryVerdict {
     const consulted = context.trace.consulted;
-    const winner = pick(candidates, context.prefer);
+    const winner = pick(candidates, proofOnly ? 'proof' : 'completeness');
 
     if (!winner) {
       // Nothing answered. An outage is reported as such and can be retried. A plain miss is final.
@@ -234,8 +299,8 @@ export class BaseCountryAdapter implements CountryAdapterInterface {
     }
 
     // A proof was asked and the answer has none. Reported as unavailable, since it says nothing about
-    // the number.
-    if (context.prefer === 'proof' && !winner.statement.proof) {
+    // the number. Under `prefer=proof` the caller then walks the other sources.
+    if (proofOnly && !winner.statement.proof) {
       return {
         status: 'unavailable',
         failure: failure ?? { fault: 'NO_CONSULTATION_NUMBER', attempts: winner.stored ? 0 : 1 },

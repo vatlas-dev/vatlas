@@ -45,7 +45,8 @@ Same thing for the whole EU and 18 other countries, each with its own funny form
 - [Monitors](documentation/callbacks.md#monitors): follow a customer or a supplier and get a
   signed webhook when its name, status or address changes.
 - A [proof for your auditor](documentation/api.md#prefer): `?prefer=proof` returns the VIES
-  consultation number, the one to keep next to your invoices.
+  consultation number, the one to keep next to your invoices, and falls back to an answer without
+  one when VIES gives none. `?requireProof` refuses that fallback.
 - History: `?history` tells what a register said and when. Handy when a company moved or changed
   its name in the meantime.
 - When registers disagree, [`/v1/lookup-all`](documentation/api.md#lookup-all) shows them side by

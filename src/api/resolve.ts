@@ -53,12 +53,17 @@ export interface LookupOptions {
    *
    * `completeness`: every source of the country, and the most complete answer wins.
    *
-   * `proof`: only answers with a proof. Storage and sources that issue no verification code are
-   * skipped, and an answer without one is reported as unavailable.
+   * `proof`: the sources that issue a verification code are asked first, skipping storage. When
+   * none gives an answer with a proof, the lookup falls back to `completeness`.
    *
-   * The caller asks for "a proof" and reads `meta.proof.type` to know which kind.
+   * The caller asks for "a proof" and reads `meta.proof.type` to know which kind, or its absence.
    */
   prefer?: Preference;
+  /**
+   * `?requireProof`: a proof or nothing. Sets `prefer` to `proof` and drops the fallback: an
+   * answer without a proof is reported as unavailable.
+   */
+  requireProof?: boolean;
   /**
    * Return everything the answering source has said (`?history`).
    *
@@ -75,13 +80,14 @@ export async function lookupVat(
 ): Promise<LookupOutcome> {
   const startedAt = performance.now();
   const trace = new SourceTrace();
-  const prefer = options.prefer ?? 'completeness';
-  // A proof lookup gets its own `kind`: it skips the national registers, so it would skew the
+  const requireProof = options.requireProof === true;
+  const prefer = requireProof ? 'proof' : (options.prefer ?? 'completeness');
+  // A proof lookup gets its own `kind`: it may skip the national registers, so it would skew the
   // coverage statistics, which read `kind = 'single'`.
-  const kind = prefer === 'proof' ? ('proof' as const) : ('single' as const);
+  const kind = lookupKind(prefer, requireProof);
 
   try {
-    const outcome = await withHistory(await resolve(input, trace, prefer), options.history === true);
+    const outcome = await withHistory(await resolve(input, trace, prefer, requireProof), options.history === true);
     record({
       vatNumber: outcome.vat.formatted,
       status: outcome.status,
@@ -135,12 +141,32 @@ async function withHistory(outcome: LookupOutcome, wanted: boolean): Promise<Loo
   return { ...outcome, history: history.get(source) ?? [] };
 }
 
-async function resolve(input: string, trace: SourceTrace, prefer: Preference): Promise<LookupOutcome> {
+/**
+ * `log_lookup.kind` and `audit_lookups.kind` of a single lookup: `single`, `proof`
+ * (`?prefer=proof`) or `required` (`?requireProof`).
+ */
+export function lookupKind(prefer: Preference | undefined, requireProof = false): 'single' | 'proof' | 'required' {
+  if (requireProof) return 'required';
+  return prefer === 'proof' ? 'proof' : 'single';
+}
+
+async function resolve(
+  input: string,
+  trace: SourceTrace,
+  prefer: Preference,
+  requireProof: boolean,
+): Promise<LookupOutcome> {
   const vat = parseVatNumber(input);
   // One time budget for the whole lookup, rather than one timeout per source.
   const deadline = Date.now() + config.lookup.deadlineMs;
 
-  const verdict = await resolveCountry(vat.countryCode).resolve(vat, { deadline, trace, prefer, history: false });
+  const verdict = await resolveCountry(vat.countryCode).resolve(vat, {
+    deadline,
+    trace,
+    prefer,
+    requireProof,
+    history: false,
+  });
   return { ...verdict, vat };
 }
 

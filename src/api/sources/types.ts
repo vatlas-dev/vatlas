@@ -660,3 +660,20 @@ export function selectEditions(
   const cap = options.maxEditions ?? (options.historyMonths === null ? 1 : inWindow.length);
   return inWindow.slice(0, cap).reverse();
 }
+
+/**
+ * Faults that mean a proof could not be had, rather than a source being down: the source answered
+ * without a verification code, or no source of the country issues one. Retrying the same call does
+ * not help the second.
+ */
+export const PROOF_FAULTS: ReadonlySet<string> = new Set([
+  'NO_CONSULTATION_NUMBER',
+  'NO_PROOF_SOURCE',
+  'SOURCE_NOT_CONFIGURED',
+]);
+
+/**
+ * Of `PROOF_FAULTS`, those no retry can change: nothing this deployment serves for the country
+ * issues a proof. An asynchronous lookup that requires one is given up on at once.
+ */
+export const PERMANENT_PROOF_FAULTS: ReadonlySet<string> = new Set(['NO_PROOF_SOURCE', 'SOURCE_NOT_CONFIGURED']);

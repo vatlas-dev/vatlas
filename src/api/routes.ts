@@ -1,7 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { getPrisma } from '../db/prisma.js';
 import { COUNTRIES, primarySourceOf, strategyOf } from './countries/registry.js';
-import { lookupVat, type LookupOutcome } from './resolve.js';
+import { lookupKind, lookupVat, type LookupOutcome } from './resolve.js';
 import { lookupVatAll } from './resolveAll.js';
 import {
   auditEntryFrom,
@@ -56,8 +56,11 @@ router.get('/v1/countries', (_req: Request, res: Response) => {
  * `?prefer` says what to favour when sources disagree. `completeness` (default) picks the most
  * complete answer among every source of the country.
  *
- * `?prefer=proof` only accepts an answer with `meta.proof`. Storage and national registers are
- * skipped, so the answer comes from VIES or not at all. It still costs one unit.
+ * `?prefer=proof` asks VIES first, skipping storage, and answers with its proof when it gives one.
+ * Otherwise the lookup goes on as with `completeness`: an answer without a proof beats an error.
+ *
+ * `?requireProof` is `?prefer=proof` without that fallback: a proof or a 503 `PROOF_UNAVAILABLE`.
+ * Both cost one unit.
  *
  * `?history` adds the answering source's history under `history`. Off by default since it costs a
  * second query.
@@ -65,10 +68,9 @@ router.get('/v1/countries', (_req: Request, res: Response) => {
 router.get('/v1/lookup/:vatNumber', requireSecretKey, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const caller = { userId: req.secretKey?.userId, secretKeyId: req.secretKey?.keyId };
-    refuseRetiredParams(req.query);
-    const prefer = readPrefer(req.query.prefer);
+    const { prefer, requireProof } = readProofQuery(req.query);
     const history = readHistory(req.query.history, false);
-    const outcome = await lookupVat(String(req.params.vatNumber ?? ''), caller, { prefer, history });
+    const outcome = await lookupVat(String(req.params.vatNumber ?? ''), caller, { prefer, requireProof, history });
 
     // The envelope is built once, then sent and audited, so the audit trail stores exactly what the
     // caller received. Only 200, 404 and 503 get here: invalid numbers throw from `lookupVat`, and
@@ -78,12 +80,12 @@ router.get('/v1/lookup/:vatNumber', requireSecretKey, async (req: Request, res: 
     if (outcome.status === 'found') {
       body = serialize(outcome);
     } else {
-      failure = toApiError(outcome, prefer);
+      failure = toApiError(outcome, { requireProof });
       // A number reported as unregistered has a source, and therefore a history to return with the error.
       body = { ...failure.toBody(), ...historyBody(outcome) };
     }
 
-    const entry = auditEntryFrom(outcome, body, failure?.status ?? 200, caller, { prefer });
+    const entry = auditEntryFrom(outcome, body, failure?.status ?? 200, caller, { prefer, requireProof });
     if (entry) recordAudit(entry);
 
     if (failure) throw failure;
@@ -111,7 +113,7 @@ router.get('/v1/lookup/:vatNumber', requireSecretKey, async (req: Request, res: 
 router.get('/v1/lookup-all/:vatNumber', requireSecretKey, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const caller = { userId: req.secretKey?.userId, secretKeyId: req.secretKey?.keyId };
-    refuseRetiredParams(req.query);
+    refuseProofQuery(req.query, '/v1/lookup-all');
     const history = readHistory(req.query.history, true);
     const report = await lookupVatAll(String(req.params.vatNumber ?? ''), caller, { history });
 
@@ -157,20 +159,20 @@ async function demoBudget(ip: string): Promise<DemoBudget> {
   };
 }
 
-/** Which of the three calls a demo request is. */
-type DemoMode = 'single' | 'proof' | 'all';
+/** Which call a demo request is. */
+type DemoMode = 'single' | 'proof' | 'required' | 'all';
 
 /**
- * The demo behind the "try it" box, with the three calls the console offers: plain lookup, lookup
- * with `?prefer=proof`, and every source. Same `lookupVat` and `lookupVatAll`, same envelopes, no
- * key, no account, no quota. Five calls per IP per week, shared between the three.
+ * The demo behind the "try it" box, with the calls the console offers: plain lookup, lookup with
+ * `?prefer=proof` or `?requireProof`, and every source. Same `lookupVat` and `lookupVatAll`, same
+ * envelopes, no key, no account, no quota. Five calls per IP per week, shared between them.
  *
  * Not audited and not billed. The lookup still goes to `log_lookup` like every other one.
  */
 function demoHandler(mode: DemoMode) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      refuseRetiredParams(req.query);
+      if (mode === 'all') refuseProofQuery(req.query, '/v1/demo/lookup-all');
       const history = readHistory(req.query.history, mode === 'all');
       const ip = req.ip?.slice(0, 45) ?? 'unknown';
 
@@ -212,7 +214,11 @@ function demoHandler(mode: DemoMode) {
 
       let outcome;
       try {
-        outcome = await lookupVat(vatNumber, {}, { prefer: mode === 'proof' ? 'proof' : 'completeness', history });
+        outcome = await lookupVat(
+          vatNumber,
+          {},
+          { prefer: mode === 'single' ? 'completeness' : 'proof', requireProof: mode === 'required', history },
+        );
       } catch (error) {
         // Unexpected failure on our side: refund.
         await refund();
@@ -222,7 +228,7 @@ function demoHandler(mode: DemoMode) {
       // Same billing rule as the metered endpoint, through the same function: an answer costs one, a 503
       // does not, and a malformed number never gets here.
       if (outcome.status !== 'found') {
-        const failure = toApiError(outcome, mode === 'proof' ? 'proof' : 'completeness');
+        const failure = toApiError(outcome, { requireProof: mode === 'required' });
         if (!countsAgainstQuota(failure.status)) await refund();
         throw failure;
       }
@@ -236,17 +242,17 @@ function demoHandler(mode: DemoMode) {
 
 router.get('/v1/demo/lookup-all/:vatNumber', demoCors, demoHandler('all'));
 
-/** One path for the two single-answer modes, told apart by `?prefer` like the metered endpoint. */
+/** One path for the single-answer modes, told apart by `?prefer` and `?requireProof` like the metered endpoint. */
 router.get('/v1/demo/lookup/:vatNumber', demoCors, (req: Request, res: Response, next: NextFunction) => {
-  let prefer: Preference;
+  let mode: DemoMode;
   try {
-    refuseRetiredParams(req.query);
-    prefer = readPrefer(req.query.prefer);
+    const { prefer, requireProof } = readProofQuery(req.query);
+    mode = lookupKind(prefer, requireProof);
   } catch (error) {
     next(error);
     return;
   }
-  void demoHandler(prefer === 'proof' ? 'proof' : 'single')(req, res, next);
+  void demoHandler(mode)(req, res, next);
 });
 
 /**
@@ -360,12 +366,7 @@ function readCursor(value: unknown): string | undefined {
 /** Shape only. Whether it belongs to the account is checked by `resolveCursor`. */
 const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * `?prefer`: `completeness` (default) or `proof`.
- *
- * Anything else is a 400, including the old `?requireProof`. Silently answering without a proof
- * to a caller who asked for one is a failure they could not see.
- */
+/** `?prefer`: `completeness` (default) or `proof`. Anything else is a 400. */
 function readPrefer(value: unknown): Preference {
   if (value === undefined || value === '') return 'completeness';
   const raw = String(value);
@@ -374,16 +375,29 @@ function readPrefer(value: unknown): Preference {
 }
 
 /**
- * `?requireProof` is refused rather than ignored. Unknown parameters are normally ignored, but
- * this one used to ask for a proof, and ignoring it would silently return an answer without one.
+ * `?prefer` and `?requireProof` together. `?requireProof` is a flag like `?history`, and implies
+ * `prefer=proof`: asking for `prefer=completeness` with it is a contradiction, refused.
  */
-function refuseRetiredParams(query: Request['query']): void {
-  if (query.requireProof === undefined) return;
+export function readProofQuery(query: Request['query']): { prefer: Preference; requireProof: boolean } {
+  const requireProof = readFlag(query.requireProof, 'requireProof', false);
+  const prefer = readPrefer(query.prefer);
+  // `readPrefer` reads an empty `?prefer=` as the default, so only a written value contradicts.
+  if (requireProof && query.prefer !== undefined && query.prefer !== '' && prefer !== 'proof') {
+    throw new ApiError(400, 'INVALID_QUERY', '"requireProof" asks for a proof: drop "prefer=completeness".');
+  }
+  return { prefer: requireProof ? 'proof' : prefer, requireProof };
+}
+
+/**
+ * `?prefer` and `?requireProof` are refused rather than ignored where they mean nothing: a caller
+ * who asked for a proof must not get an answer without one, unaware.
+ */
+export function refuseProofQuery(query: Request['query'], endpoint: string): void {
+  if (query.prefer === undefined && query.requireProof === undefined) return;
   throw new ApiError(
     400,
     'INVALID_QUERY',
-    '"requireProof" is gone: write "?prefer=proof" for an answer that carries a proof, ' +
-      'or "?prefer=completeness" - the default - for the fullest answer.',
+    `${endpoint} reports every source: "prefer" and "requireProof" apply to the single lookup.`,
   );
 }
 
@@ -394,12 +408,17 @@ function refuseRetiredParams(query: Request['query']): void {
  * The default is up to the caller: off for the single lookup, on for `/v1/lookup-all`.
  */
 function readHistory(value: unknown, byDefault: boolean): boolean {
-  // Express gives `undefined` when the parameter is missing and `''` for `?history`, which means yes.
+  return readFlag(value, 'history', byDefault);
+}
+
+/** A flag parameter: present means yes, `=true` and `=false` accepted. */
+function readFlag(value: unknown, name: string, byDefault: boolean): boolean {
+  // Express gives `undefined` when the parameter is missing and `''` for `?name`, which means yes.
   if (value === undefined) return byDefault;
   const raw = String(value);
   if (raw === '' || raw === 'true') return true;
   if (raw === 'false') return false;
-  throw new ApiError(400, 'INVALID_QUERY', '"history" takes no value - write "?history" - or "true" or "false".');
+  throw new ApiError(400, 'INVALID_QUERY', `"${name}" takes no value - write "?${name}" - or "true" or "false".`);
 }
 
 /** The `history` node of a miss that has a source (`not-registered`). */
@@ -539,7 +558,7 @@ router.get('/v1/lookup-async', requireSecretKeyUnmetered, async (req: Request, r
  * URL and can be read at `GET /v1/lookup-async/id/:publicId`.
  *
  * `/v1/lookup-async` for one answer, `/v1/lookup-async-all` for every source, like the synchronous
- * pair. `?prefer` works the same way. The optional body is `{"url": "..."}`. No `?history`: the
+ * pair. `?prefer` and `?requireProof` work the same way. The optional body is `{"url": "..."}`. No `?history`: the
  * lookup-all answer already includes it.
  *
  * Costs one unit at creation, so an account cannot queue more than its quota. After
@@ -551,10 +570,15 @@ function queueAsyncLookup(kind: AsyncKind | 'from-query') {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const key = req.secretKey!;
-      refuseRetiredParams(req.query);
+      if (kind !== 'from-query') refuseProofQuery(req.query, '/v1/lookup-async-all');
       const body = readObject(req.body);
-      const wanted: AsyncKind =
-        kind === 'from-query' ? (readPrefer(req.query.prefer) === 'proof' ? 'proof' : 'single') : kind;
+      let wanted: AsyncKind;
+      if (kind === 'from-query') {
+        const { prefer, requireProof } = readProofQuery(req.query);
+        wanted = lookupKind(prefer, requireProof);
+      } else {
+        wanted = kind;
+      }
 
       // Quota is checked and charged here rather than by the metering guard, since this endpoint bills
       // for work not done yet.

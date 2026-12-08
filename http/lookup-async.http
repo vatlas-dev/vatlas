@@ -57,6 +57,16 @@ Authorization: Bearer {{secretKey}}
 
 ###
 
+# @name queueRequired
+# `?requireProof`: delivered with a proof, or as 503 PROOF_UNAVAILABLE once the retries are spent.
+POST {{host}}/v1/lookup-async/{{vat}}?requireProof
+Authorization: Bearer {{secretKey}}
+
+?? status == 202
+?? body data.kind == required
+
+###
+
 # @name The account's lookups
 # `?status=pending|success|failed`, `?limit=` from 1 to 100, `?before=` takes `meta.nextBefore`.
 GET {{host}}/v1/lookup-async?limit=5
@@ -88,8 +98,8 @@ Authorization: Bearer {{secretKey}}
 ###
 
 # @name A prefer that is neither of the two values
-# `?prefer` takes `completeness` or `proof`, anything else is refused. /v1/lookup-async-all does
-# not take it.
+# `?prefer` takes `completeness` or `proof`, anything else is refused. /v1/lookup-async-all takes
+# neither `prefer` nor `requireProof`.
 POST {{host}}/v1/lookup-async/{{vat}}?prefer=maybe
 Authorization: Bearer {{secretKey}}
 

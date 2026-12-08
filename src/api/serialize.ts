@@ -1,5 +1,5 @@
 import { ApiError } from './errors.js';
-import type { Preference } from './countries/pick.js';
+import { PROOF_FAULTS } from './sources/types.js';
 import type { LookupOutcome } from './resolve.js';
 import type { AllLookupReport } from './resolveAll.js';
 import type { SourceHistory } from './countries/types.js';
@@ -15,19 +15,13 @@ import type { ParsedVat } from '../vat/parse.js';
  */
 
 /**
- * Faults that mean the check could not be proved: VIES answered without a consultation number,
- * or VIES is disabled. Separate in `log_lookup.fault`, the same 503 for the caller.
- */
-const PROOF_FAULTS = new Set(['NO_CONSULTATION_NUMBER', 'SOURCE_NOT_CONFIGURED']);
-
-/**
  * The error code says how far the lookup got: a source answered (`VAT_NOT_REGISTERED`), a source
  * did not answer (`SOURCE_UNAVAILABLE`), or nothing was left to ask (`COMPANY_NOT_FOUND`). The
  * consulted sources are in `log_lookup` and the audit row.
  */
 export function toApiError(
   outcome: Exclude<LookupOutcome, { status: 'found' }>,
-  prefer: Preference = 'completeness',
+  options: { requireProof?: boolean } = {},
 ): ApiError {
   const { formatted } = outcome.vat;
 
@@ -49,33 +43,47 @@ export function toApiError(
       );
 
     case 'unavailable':
-      // A proof was asked and none could be produced. Separate from an unanswered call: the source may
-      // well have answered, without a proof.
-      if (prefer === 'proof' && PROOF_FAULTS.has(outcome.failure.fault)) {
-        // One code, two messages: retrying only helps in the first case. VIES disabled is a deployment
-        // setting.
-        const why =
-          outcome.failure.fault === 'SOURCE_NOT_CONFIGURED'
-            ? 'this deployment has no VIES to consult, and nothing else issues a proof.'
-            : 'VIES issued no consultation number for it. Retry later, or ask for ' +
-              '"prefer=completeness" to take the answer without a proof.';
-        return new ApiError(503, 'PROOF_UNAVAILABLE', `The check on "${formatted}" could not be proved: ${why}`);
+      if (options.requireProof) {
+        // A proof was required and none could be produced. Separate from an unanswered call: the
+        // source may well have answered, without a proof.
+        if (PROOF_FAULTS.has(outcome.failure.fault)) {
+          return new ApiError(
+            503,
+            'PROOF_UNAVAILABLE',
+            `The check on "${formatted}" could not be proved: ${whyNoProof(outcome.failure.fault, outcome.vat)}`,
+          );
+        }
+        // A required proof never reads storage.
+        return new ApiError(
+          503,
+          'SOURCE_UNAVAILABLE',
+          `No source that can prove a check answered for "${formatted}". ` +
+            'Member state services are regularly unavailable for short periods; retry later.',
+        );
       }
 
-      // Two messages: a plain lookup read storage then failed to reach a live source, a proof lookup
-      // never read storage.
+      // Under `prefer=proof` too: the fallback read storage and asked every other source.
       return new ApiError(
         503,
         'SOURCE_UNAVAILABLE',
-        prefer === 'proof'
-          ? `No source that can prove a check answered for "${formatted}". ` +
-              'Member state services are regularly unavailable for short periods; retry later.'
-          : `Nothing stored answers for "${formatted}", and no live source could be reached. ` +
-              'Member state services are regularly unavailable for short periods; retry later.',
+        `Nothing stored answers for "${formatted}", and no live source could be reached. ` +
+          'Member state services are regularly unavailable for short periods; retry later.',
       );
 
     default:
       return new ApiError(404, 'COMPANY_NOT_FOUND', `No company found for VAT number "${formatted}"`);
+  }
+}
+
+/** Why a required proof could not be had. Retrying only helps when the source issued none this time. */
+function whyNoProof(fault: string, vat: ParsedVat): string {
+  switch (fault) {
+    case 'NO_PROOF_SOURCE':
+      return `no source issues a proof for ${vat.countryCode} numbers. Drop "requireProof" to take the answer without one.`;
+    case 'SOURCE_NOT_CONFIGURED':
+      return 'this deployment has no VIES to consult, and nothing else issues a proof.';
+    default:
+      return 'VIES issued no consultation number for it. Retry later, or drop "requireProof" to take the answer without a proof.';
   }
 }
 

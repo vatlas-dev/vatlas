@@ -11,8 +11,9 @@
 # Lookup order: the stored history first, then the country's live sources in order. Bulk
 # statements never expire, live ones are refreshed after LIVE_MAX_AGE_DAYS. The walk stops at the
 # first source that returns a name (VIES often answers `valid` without one for Germany and Spain).
-# `?prefer=proof` only accepts answers with `meta.proof`. `?history` adds the answering source's
-# history. On a miss, the error code says how far the lookup got.
+# `?prefer=proof` asks the sources that issue a proof first, and falls back to the others when none
+# gives one. `?requireProof` only accepts answers with `meta.proof`. `?history` adds the answering
+# source's history. On a miss, the error code says how far the lookup got.
 #
 # Run with: VATLAS_KEY=vtl_live_... npx httpyac send http/lookup.http --all
 #
@@ -242,13 +243,14 @@ Authorization: Bearer {{secretKey}}
 # }
 #
 # `proof` is present on VIES answers that carry a consultation number. An answer without one is
-# still served, and only refused under `?prefer=proof`.
+# still served, and only refused under `?requireProof`.
 
 ###
 # -- Preferring a proof --
 #
-# `?prefer=proof` skips the stored history and the national registers, which issue no proof.
-# It costs one unit, like the plain lookup.
+# `?prefer=proof` asks VIES first, without reading the stored history. When VIES gives no proof,
+# the lookup carries on as a plain one and the answer comes without `meta.proof`. It costs one
+# unit, like the plain lookup.
 ###
 
 # @name The same number, with and without a proof
@@ -301,9 +303,20 @@ Authorization: Bearer {{secretKey}}
 
 ###
 
-# @name The parameter that used to say this is gone
-# The old `?requireProof` flag is rejected, not treated as a synonym.
+# @name Requiring a proof
+# `?requireProof` is the strict form: a proof, or a 503 PROOF_UNAVAILABLE. It implies `prefer=proof`.
 GET {{host}}/v1/lookup/{{vat}}?requireProof
+Authorization: Bearer {{secretKey}}
+
+?? status == 200
+?? body meta.source == VIES
+?? js response.parsedBody.meta.proof.type == vies_consultation_number
+
+###
+
+# @name Requiring a proof while preferring completeness
+# Contradictory, so rejected.
+GET {{host}}/v1/lookup/{{vat}}?requireProof&prefer=completeness
 Authorization: Bearer {{secretKey}}
 
 ?? status == 400
@@ -341,7 +354,7 @@ Authorization: Bearer {{secretKey}}
 
 ###
 
-# A proof that could not be produced - 503 PROOF_UNAVAILABLE.
+# A proof that could not be produced - 503 PROOF_UNAVAILABLE, under `?requireProof` only.
 #
 # VIES answered without a consultation number, which it does for most unregistered numbers.
 # Not reproducible on demand, and not billed:
@@ -349,11 +362,14 @@ Authorization: Bearer {{secretKey}}
 # {
 #   "error": {
 #     "code": "PROOF_UNAVAILABLE",
-#     "message": "The check on \"FR11999999998\" could not be proved: VIES issued no consultation number for it. Retry later, or ask for \"prefer=completeness\" to take the answer without a proof."
+#     "message": "The check on \"FR11999999998\" could not be proved: VIES issued no consultation number for it. Retry later, or drop \"requireProof\" to take the answer without a proof."
 #   }
 # }
 #
-# `log_lookup.fault` is NO_CONSULTATION_NUMBER here, or VIES_DISABLED when VIES_ENABLED=false.
+# `log_lookup.fault` is NO_CONSULTATION_NUMBER here, SOURCE_NOT_CONFIGURED when VIES_ENABLED=false,
+# or NO_PROOF_SOURCE for a country where no source issues a proof (AU, CH...).
+#
+# Under `?prefer=proof` the same number is answered without a proof instead.
 
 ###
 # -- Rejected input --
@@ -416,7 +432,7 @@ Authorization: Bearer {{secretKey}}
 ?? js response.parsedBody.meta.checkedAt != null
 
 # No `meta.proof`: VIES issues no consultation number for an unregistered number. Only
-# `?prefer=proof` turns that into a 503.
+# `?requireProof` turns that into a 503.
 
 # Example response - 404 Not Found
 #
@@ -446,7 +462,7 @@ Authorization: Bearer {{secretKey}}
 #   }
 # }
 #
-# Under `?prefer=proof` the message differs, since storage was not read.
+# Under `?requireProof` the message differs, since storage was not read.
 #
 # Different from PROOF_UNAVAILABLE, where VIES answered without a consultation number.
 # `log_lookup.fault` is MS_UNAVAILABLE or NO_RESPONSE here.

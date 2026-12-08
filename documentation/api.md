@@ -6,7 +6,7 @@
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `GET /health`                                                              | Liveness and a MySQL round trip. No key.                                               |
 | `GET /v1/countries`                                                        | Countries served, with their sources. No key.                                          |
-| `GET /v1/lookup/:vatNumber`                                                | Resolve a number. Takes `?prefer=completeness\|proof` and `?history`.                  |
+| `GET /v1/lookup/:vatNumber`                                                | Resolve a number. Takes `?prefer=completeness\|proof`, `?requireProof` and `?history`. |
 | `GET /v1/lookup-all/:vatNumber`                                            | Every source of the country, each in the lookup shape. `?history=false` drops history. |
 | `GET /v1/demo/lookup/:vatNumber`                                           | Same as the lookup, no key, 5 per IP per week.                                         |
 | `GET /v1/demo/lookup-all/:vatNumber`                                       | Same as lookup-all, no key, shares the same 5.                                         |
@@ -37,7 +37,7 @@ All errors use `{ "error": { "code": "...", "message": "..." } }`.
 | `VAT_NOT_REGISTERED`           | 404       | A source says the number is not registered for intra-community trade. This is not the same as the company not existing. |
 | `COMPANY_NOT_FOUND`            | 404       | Nothing stored and no source left to ask.                                                                               |
 | `SOURCE_UNAVAILABLE`           | 503       | No live source answered. Worth retrying.                                                                                |
-| `PROOF_UNAVAILABLE`            | 503       | With `?prefer=proof` only: VIES gave no consultation number.                                                            |
+| `PROOF_UNAVAILABLE`            | 503       | With `?requireProof` only: VIES gave no consultation number, or the country has no source that issues a proof.          |
 | `DEMO_LIMIT_REACHED`           | 429       | The demo limit for this IP is reached.                                                                                  |
 | `MONITOR_LIMIT_REACHED`        | 403       | The plan's monitor limit is reached.                                                                                    |
 | `MONITOR_EXISTS`               | 409       | This account already follows that number.                                                                               |
@@ -56,14 +56,28 @@ publication date of the file for an imported register, the day of the call for a
   wins (name first, then address, then identifiers). The walk stops at the first source that
   returns a company name. VIES often answers `valid` with empty fields (Germany, Spain), so it
   does not stop the walk.
-- `proof`: only an answer with `meta.proof` is accepted. The stored history and sources without a
-  verification code are skipped, so the answer comes from VIES or not at all. It answers
-  `503 PROOF_UNAVAILABLE` when VIES gives no consultation number.
+- `proof`: the sources that issue a verification code are asked first, live, and the stored
+  history is not read. A found or not-registered answer from one of them that carries a proof is
+  served. Otherwise (VIES down, or no consultation number) the lookup carries on as a
+  `completeness` one: the stored history and the other sources are read, the sources already
+  asked are not asked again, and their answers still count. The answer then comes without
+  `meta.proof`. `prefer` never gives an error that a plain lookup would not.
 
 ```
 GET /v1/lookup/FR08000325175                 -> meta.source "SIRENE", no proof
 GET /v1/lookup/FR08000325175?prefer=proof    -> meta.source "VIES", meta.proof
+                                                (or the best answer without proof)
+GET /v1/lookup/FR08000325175?requireProof    -> meta.source "VIES", meta.proof, or 503
 ```
+
+### `?requireProof`
+
+A flag (`?requireProof`, `=true` or `=false`), the strict form of `prefer=proof`. Only sources
+that issue a verification code are asked, the stored history is skipped, and only an answer with
+`meta.proof` is accepted. It answers `503 PROOF_UNAVAILABLE` when VIES gives no consultation
+number (the usual case for an unregistered number), or when the country has no source that issues
+a proof (`log_lookup.fault = 'NO_PROOF_SOURCE'`). It implies `prefer=proof`; with
+`prefer=completeness` it is a `400 INVALID_QUERY`.
 
 A VIES proof looks like this:
 
@@ -72,8 +86,9 @@ A VIES proof looks like this:
 ```
 
 Read `meta.proof.type` to know which kind of proof you got. Any other value of `prefer` is a
-`400 INVALID_QUERY`. Proof lookups are tagged `kind = 'proof'` in `log_lookup` and in the audit
-trail.
+`400 INVALID_QUERY`, and so are `prefer` and `requireProof` on `/v1/lookup-all`. Lookups with
+`prefer=proof` are tagged `kind = 'proof'` in `log_lookup` and in the audit trail, those with
+`requireProof` `kind = 'required'`.
 
 ### `?history`
 

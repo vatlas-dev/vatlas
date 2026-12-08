@@ -6,6 +6,9 @@ import { Prisma } from '../generated/prisma/client.js';
  * `./bulkWrites.ts`.
  */
 
+/** Which call a lookup was: see `log_lookup.kind`. */
+export type LookupKind = 'single' | 'proof' | 'required' | 'all';
+
 export interface LookupLogEntry {
   /** The full VAT number, null when the input did not parse. */
   vatNumber: string | null;
@@ -18,12 +21,12 @@ export interface LookupLogEntry {
   source?: string | null;
   sourceDate?: Date | null;
   /**
-   * `single` (plain lookup), `proof` (`?prefer=proof`) or `all` (`/v1/lookup-all`). Defaults to
-   * `single` for the CLI and tests.
+   * `single` (plain lookup), `proof` (`?prefer=proof`), `required` (`?requireProof`) or `all`
+   * (`/v1/lookup-all`). Defaults to `single` for the CLI and tests.
    *
    * Older rows say `full` instead of `all` and are not rewritten, so aggregations read both.
    */
-  kind?: 'single' | 'proof' | 'all';
+  kind?: LookupKind;
   /** The source's fault when the lookup ended unavailable, null otherwise. */
   fault?: string | null;
   /** How many live calls that failure cost, retries included. */
@@ -140,8 +143,8 @@ export interface AuditLookupEntry {
   sources: string[];
   /** The verification code of the answer, null when the source issues none. */
   proof?: string | null;
-  /** `single`, `proof` or `all`. */
-  kind?: 'single' | 'proof' | 'all';
+  /** `single`, `proof`, `required` or `all`. */
+  kind?: LookupKind;
   /** The response envelope exactly as sent. */
   response: unknown;
 }

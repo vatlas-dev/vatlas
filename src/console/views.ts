@@ -897,11 +897,11 @@ export type LookupMode = 'single' | 'all';
 /** The switch, in render order. `single` first, as the default. */
 export const LOOKUP_MODES = ['single', 'all'] as const;
 
-/** The API's `?prefer`, as radios. */
-export type LookupPreference = 'completeness' | 'proof';
+/** The API's `?prefer`, as radios. `required` is `?requireProof`, the strict form of `proof`. */
+export type LookupPreference = 'completeness' | 'proof' | 'required';
 
-/** The two values, in render order. */
-export const LOOKUP_PREFERENCES = ['completeness', 'proof'] as const;
+/** The values, in render order. */
+export const LOOKUP_PREFERENCES = ['completeness', 'proof', 'required'] as const;
 
 /** One row of the per-source table above a lookup-all's raw response. */
 export interface LookupSourceRow {
@@ -1120,10 +1120,17 @@ export function lookupPath(
       ? options.history
         ? []
         : ['history=false']
-      : [...(options.prefer === 'proof' ? ['prefer=proof'] : []), ...(options.history ? ['history'] : [])];
+      : [...PREFERENCE_QUERY[options.prefer], ...(options.history ? ['history'] : [])];
   const path = options.mode === 'all' ? `/v1/lookup-all/${number}` : `/v1/lookup/${number}`;
   return query.length > 0 ? `${path}?${query.join('&')}` : path;
 }
+
+/** The query each preference adds. `requireProof` implies `prefer=proof`. */
+const PREFERENCE_QUERY: Record<LookupPreference, string[]> = {
+  completeness: [],
+  proof: ['prefer=proof'],
+  required: ['requireProof'],
+};
 
 /** The endpoint of each mode, with a `{vatNumber}` placeholder. */
 const MODE_ENDPOINT: Record<LookupMode, string> = {

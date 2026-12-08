@@ -5,7 +5,8 @@
 # `X-RateLimit-*` headers.
 #
 #   /v1/demo/lookup/:n                  plain lookup
-#   /v1/demo/lookup/:n?prefer=proof     lookup with a proof
+#   /v1/demo/lookup/:n?prefer=proof     lookup preferring a proof
+#   /v1/demo/lookup/:n?requireProof     lookup requiring a proof
 #   /v1/demo/lookup-all/:n              every source
 #
 # Five calls per IP per week, shared between the three (`rate_limit_site_lookup`). Running this
@@ -36,11 +37,19 @@ GET {{host}}/v1/demo/lookup/{{vat}}
 ###
 
 # @name The same number, asked for a proof
-# `?prefer=proof` only answers from VIES. A 503 PROOF_UNAVAILABLE is possible and not billed.
+# `?prefer=proof` asks VIES first and falls back to the other sources when VIES gives no proof.
 GET {{host}}/v1/demo/lookup/{{vat}}?prefer=proof
 
 # `indexOf(...) > -1` because httpyac splits assertions on `==`.
-?? js [200, 503].indexOf(response.statusCode) > -1
+?? js [200, 429].indexOf(response.statusCode) > -1
+
+###
+
+# @name The same number, requiring a proof
+# `?requireProof` only answers from VIES. A 503 PROOF_UNAVAILABLE is possible and not billed.
+GET {{host}}/v1/demo/lookup/{{vat}}?requireProof
+
+?? js [200, 429, 503].indexOf(response.statusCode) > -1
 ?? js response.statusCode !== 200 ? true : ['vies_consultation_number'].indexOf(response.parsedBody.meta.proof.type) > -1
 
 ###

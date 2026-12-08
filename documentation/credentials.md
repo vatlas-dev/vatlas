@@ -159,7 +159,7 @@ on the HMRC Developer Hub. Credentials come in two steps: sandbox first, product
 
 Optional: `HMRC_REQUESTER_VRN`, your own VRN as nine or twelve digits without `GB`. The adapter then
 uses the verified check, and HMRC returns a consultation number published as `meta.proof`, so GB
-numbers can be asked with `?prefer=proof`. Without it the check is unverified and carries no proof.
+numbers can be answered with a proof under `?prefer=proof` or `?requireProof`. Without it the check is unverified and carries no proof.
 
 Notes:
 

@@ -336,25 +336,61 @@ describe('a lookup that prefers a proof', () => {
     expect(dbStub.logs.at(-1)).toMatchObject({ kind: 'single' });
   });
 
-  it('refuses a positive answer VIES issued no number for', async () => {
-    // A valid answer without a proof: unavailable, not a miss.
-    stubVies(() => soap({ identifier: null }));
+  it('serves a positive answer VIES issued no number for, without a proof', async () => {
+    // `prefer` never turns an answer into an error: VIES is not asked a second time, and its answer is
+    // served without `meta.proof`.
+    let calls = 0;
+    stubVies(() => {
+      calls += 1;
+      return soap({ identifier: null });
+    });
 
     const outcome = await lookupVat('FR95884831538', {}, { prefer: 'proof' });
 
-    expect(outcome.status).toBe('unavailable');
-    if (outcome.status !== 'unavailable') return;
-    expect(outcome.failure.fault).toBe('NO_CONSULTATION_NUMBER');
+    expect(calls).toBe(1);
+    expect(outcome).toMatchObject({ status: 'found', statement: { source: 'VIES', proof: null } });
+    expect(dbStub.logs.at(-1)).toMatchObject({ kind: 'proof' });
   });
 
-  it('refuses an unproved "not registered" too', async () => {
-    // VIES issues no identifier for an unregistered number, so a proof lookup answers 503 here.
+  it('serves an unproved "not registered" too', async () => {
     stubVies(() => soap({ valid: false, identifier: null }));
 
     const outcome = await lookupVat('FR95884831538', {}, { prefer: 'proof' });
 
-    expect(outcome.status).toBe('unavailable');
-    expect(dbStub.logs.at(-1)).toMatchObject({ fault: 'NO_CONSULTATION_NUMBER', kind: 'proof' });
+    expect(outcome.status).toBe('not-registered');
+  });
+
+  it('reads the stored history once no source could prove the answer', async () => {
+    stubVies(() => new Response('down', { status: 500 }));
+    dbStub.stored.set('SIRENE', sireneRow);
+
+    const outcome = await lookupVat('FR95884831538', {}, { prefer: 'proof' });
+
+    expect(outcome).toMatchObject({ status: 'found', statement: { source: 'SIRENE' } });
+  });
+
+  it('serves a fresh stored VIES answer once VIES is down, without asking the other sources', async () => {
+    // What a plain lookup would do: the fresh row answers, so the White List is not called.
+    dbStub.stored.set('VIES', {
+      ...sireneRow,
+      vatNumber: 'PL5260250274',
+      source: 'VIES',
+      name: 'STORED POLISH SA',
+      dateStart: today(),
+      dateEnd: today(),
+    });
+    // A thrown error would read as an outage, so the calls are counted.
+    const called: string[] = [];
+    vi.stubGlobal('fetch', async (url: string | URL) => {
+      called.push(String(url).includes('ec.europa.eu') ? 'VIES' : 'other');
+      return new Response('down', { status: 500 });
+    });
+
+    const outcome = await lookupVat('PL5260250274', {}, { prefer: 'proof' });
+
+    expect(called).toContain('VIES');
+    expect(called).not.toContain('other');
+    expect(outcome).toMatchObject({ status: 'found', statement: { source: 'VIES', name: 'STORED POLISH SA' } });
   });
 
   it('still answers a plain lookup with no proof at all', async () => {
@@ -364,5 +400,50 @@ describe('a lookup that prefers a proof', () => {
     const outcome = await lookupVat('FR95884831538');
 
     expect(outcome).toMatchObject({ status: 'found', statement: { source: 'VIES', proof: null } });
+  });
+});
+
+describe('a lookup that requires a proof', () => {
+  beforeEach(reset);
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('refuses a positive answer VIES issued no number for', async () => {
+    // A valid answer without a proof: unavailable, not a miss.
+    stubVies(() => soap({ identifier: null }));
+
+    const outcome = await lookupVat('FR95884831538', {}, { requireProof: true });
+
+    expect(outcome.status).toBe('unavailable');
+    if (outcome.status !== 'unavailable') return;
+    expect(outcome.failure.fault).toBe('NO_CONSULTATION_NUMBER');
+  });
+
+  it('refuses an unproved "not registered" too, and logs its own kind', async () => {
+    // VIES issues no identifier for an unregistered number, so a strict lookup answers 503 here.
+    stubVies(() => soap({ valid: false, identifier: null }));
+
+    const outcome = await lookupVat('FR95884831538', {}, { requireProof: true });
+
+    expect(outcome.status).toBe('unavailable');
+    expect(dbStub.logs.at(-1)).toMatchObject({ fault: 'NO_CONSULTATION_NUMBER', kind: 'required' });
+  });
+
+  it('never reads the stored history', async () => {
+    stubVies(() => new Response('down', { status: 500 }));
+    dbStub.stored.set('SIRENE', sireneRow);
+
+    const outcome = await lookupVat('FR95884831538', {}, { requireProof: true });
+
+    expect(outcome.status).toBe('unavailable');
+    expect(dbStub.reads).toEqual([]);
+  });
+
+  it('serves a proved answer', async () => {
+    const outcome = await lookupVat('FR95884831538', {}, { requireProof: true });
+
+    expect(outcome).toMatchObject({
+      status: 'found',
+      statement: { source: 'VIES', proof: '908a3b38-e0dc-4502-8b06-d057eeac6861' },
+    });
   });
 });

@@ -90,8 +90,8 @@ const nameless: LiveAnswer = {
 const missing: LiveAnswer = { status: 'not-found' };
 const down: LiveAnswer = { status: 'unavailable', failure: { fault: 'MS_UNAVAILABLE', attempts: 4 } };
 
-function context(prefer: 'completeness' | 'proof' = 'completeness') {
-  return { deadline: Date.now() + 20_000, trace: new SourceTrace(), prefer, history: false };
+function context(prefer: 'completeness' | 'proof' = 'completeness', requireProof = false) {
+  return { deadline: Date.now() + 20_000, trace: new SourceTrace(), prefer, requireProof, history: false };
 }
 
 beforeEach(() => {
@@ -289,23 +289,78 @@ describe('a country asked for a proof', () => {
     expect(verdict).toMatchObject({ status: 'found', statement: { source: 'VIES', proof: 'abc' } });
   });
 
-  it('refuses an answer that came back without one', async () => {
+  it('falls back to the other sources when the proof source gives no proof', async () => {
     const prover = new FakeSource('VIES', found('FROM VIES'), true);
-    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [prover] });
+    const register = new FakeSource('REGISTER', found('FROM THE REGISTER'));
+    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [prover, register] });
 
-    expect(await country.resolve(vat, context('proof'))).toMatchObject({
-      status: 'unavailable',
-      failure: { fault: 'NO_CONSULTATION_NUMBER' },
-    });
+    const verdict = await country.resolve(vat, context('proof'));
+
+    // VIES is asked once, and its answer still counts in the second walk: it named the company, so the
+    // register is never asked.
+    expect(prover.asked).toBe(1);
+    expect(register.asked).toBe(0);
+    expect(verdict).toMatchObject({ status: 'found', statement: { source: 'VIES', proof: null } });
   });
 
-  it('reports a country with nothing that can prove anything as unable to prove it', async () => {
+  it('answers without a proof when the proof source is down', async () => {
+    const prover = new FakeSource(
+      'VIES',
+      { status: 'unavailable', failure: { fault: 'MS_UNAVAILABLE', attempts: 1 } },
+      true,
+    );
+    const register = new FakeSource('REGISTER', found('FROM THE REGISTER'));
+    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [prover, register] });
+
+    expect(await country.resolve(vat, context('proof'))).toMatchObject({
+      status: 'found',
+      statement: { source: 'REGISTER', proof: null },
+    });
+    expect(prover.asked).toBe(1);
+  });
+
+  it('answers a country with nothing that can prove anything from its other sources', async () => {
     const country = new BaseCountryAdapter({
       code: 'DK',
       name: 'Denmark',
       live: [new FakeSource('REGISTER', found('X'))],
     });
 
-    expect(await country.resolve(vat, context('proof'))).toMatchObject({ status: 'not-found' });
+    expect(await country.resolve(vat, context('proof'))).toMatchObject({ status: 'found' });
+  });
+});
+
+describe('a country required to prove its answer', () => {
+  it('refuses an answer that came back without a proof', async () => {
+    const prover = new FakeSource('VIES', found('FROM VIES'), true);
+    const register = new FakeSource('REGISTER', found('FROM THE REGISTER'));
+    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [prover, register] });
+
+    expect(await country.resolve(vat, context('proof', true))).toMatchObject({
+      status: 'unavailable',
+      failure: { fault: 'NO_CONSULTATION_NUMBER' },
+    });
+    expect(register.asked).toBe(0);
+  });
+
+  it('serves a proved answer', async () => {
+    const prover = new FakeSource('VIES', { ...found('FROM VIES'), proof: 'abc' }, true);
+    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [prover] });
+
+    expect(await country.resolve(vat, context('proof', true))).toMatchObject({
+      status: 'found',
+      statement: { proof: 'abc' },
+    });
+  });
+
+  it('reports a country with nothing that can prove anything as unable to prove it', async () => {
+    const register = new FakeSource('REGISTER', found('X'));
+    const country = new BaseCountryAdapter({ code: 'DK', name: 'Denmark', live: [register] });
+
+    expect(await country.resolve(vat, context('proof', true))).toMatchObject({
+      status: 'unavailable',
+      failure: { fault: 'NO_PROOF_SOURCE' },
+    });
+    expect(register.asked).toBe(0);
   });
 });

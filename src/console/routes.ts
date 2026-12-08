@@ -1234,7 +1234,7 @@ consoleRouter.post(
       // Same switch as `/lookup`: every source, or one answer with or without proof.
       const mode = readMode(req.body?.mode);
       const prefer = readPreference(req.body?.prefer);
-      const kind: AsyncKind = mode === 'all' ? 'all' : prefer === 'proof' ? 'proof' : 'single';
+      const kind: AsyncKind = mode === 'all' ? 'all' : prefer === 'completeness' ? 'single' : prefer;
 
       await createAsyncLookup(req.userId!, {
         vatNumber: String(req.body?.vatNumber ?? ''),

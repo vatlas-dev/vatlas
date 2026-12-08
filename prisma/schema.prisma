@@ -223,11 +223,11 @@ model LookupLog {
   /// Why a lookup ended unavailable: the fault and the number of calls. Null otherwise.
   fault       String?   @db.VarChar(255)
   attempts    Int?      @db.UnsignedTinyInt
-  /// Which call produced this row: `single` (/v1/lookup), `proof` (/v1/lookup?prefer=proof) or
-  /// `all` (/v1/lookup-all).
+  /// Which call produced this row: `single` (/v1/lookup), `proof` (/v1/lookup?prefer=proof),
+  /// `required` (/v1/lookup?requireProof) or `all` (/v1/lookup-all).
   ///
   /// Coverage statistics only read `single`: `all` asks every source including VIES, and `proof`
-  /// skips the national registers, so both would skew them.
+  /// and `required` skip the national registers when VIES proves the answer, so they would skew them.
   ///
   /// Rows written before the endpoint was renamed say `full` instead of `all`.
   kind        String    @default("single") @db.VarChar(8)
@@ -273,7 +273,7 @@ model AuditLookup {
   /// Verification code of this answer, copied from `response.meta.proof` so it can be searched.
   /// Null when the source issues none.
   proof       String?   @db.VarChar(255)
-  /// `single`, `proof` or `all` (`full` on rows written before the endpoint was renamed). Copied
+  /// `single`, `proof`, `required` or `all` (`full` on rows written before the endpoint was renamed). Copied
   /// from `response` so listings do not parse JSON.
   kind        String    @default("single") @db.VarChar(8)
   /// The whole envelope as it was sent, success or error. MySQL stores JSON parsed, so key order is
@@ -552,7 +552,7 @@ model AsyncLookup {
   publicId  String  @unique(map: "uq_user_async_lookup_public_id") @default(uuid(7)) @map("public_id") @db.Char(36)
   userId    BigInt  @map("user_id") @db.UnsignedBigInt
   vatNumber String  @map("vat_number") @db.VarChar(20)
-  /// `single`, `proof` or `all`, as in `log_lookup.kind`. The delivered payload is the envelope of
+  /// `single`, `proof`, `required` or `all`, as in `log_lookup.kind`. The delivered payload is the envelope of
   /// that synchronous call.
   kind      String  @default("single") @db.VarChar(8)
   /// Null uses `user.lookup_async_url`.

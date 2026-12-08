@@ -10,6 +10,7 @@ import {
   isProfileComplete,
   loginPage,
   lookupPage,
+  lookupPath,
   resetPasswordPage,
   signupPage,
   monitorDetailPage,
@@ -304,6 +305,14 @@ describe('lookupPage, the mode switch', () => {
     );
   });
 
+  it('writes each preference as the query the API reads', () => {
+    const path = (prefer: 'completeness' | 'proof' | 'required') =>
+      lookupPath('FR95884831538', { mode: 'single', prefer, history: false });
+    expect(path('completeness')).toBe('/v1/lookup/FR95884831538');
+    expect(path('proof')).toBe('/v1/lookup/FR95884831538?prefer=proof');
+    expect(path('required')).toBe('/v1/lookup/FR95884831538?requireProof');
+  });
+
   it('shows the proof call as the query parameter it really is', () => {
     const html = lookupPage({
       ...base,
@@ -384,6 +393,7 @@ describe('lookupPage, the formatted answer', () => {
     stripeReady: false,
     hasBillingAccount: false,
     query: 'FR95884831538',
+    prefer: 'completeness' as const,
     result: { status: 200, body: '{}', durationMs: 143 },
   };
 
@@ -672,6 +682,33 @@ describe('the callback pages', () => {
       // A missing i18next key may render as the key itself, and a missing field as "undefined".
       expect(html).not.toMatch(/undefined|\[object Object\]/);
     }
+  });
+
+  // The kind label is looked up by a built key, which the locale completeness test cannot see.
+  it.each(['en', 'fr'] as const)('names every kind of lookup in %s', (locale) => {
+    const kinds = ['single', 'proof', 'required', 'all', 'full'];
+    const rows = kinds.map((kind) => ({ ...lookup, kind }));
+    const pages = [
+      asyncLookupsPage({
+        ...base,
+        locale,
+        lookups: rows,
+        maxDays: 7,
+        lookupAsyncUrl: '',
+        callbackSecret: 'vtl_sign_example',
+      }),
+      ...rows.map((row) =>
+        asyncLookupDetailPage({
+          ...base,
+          locale,
+          lookup: { ...row, response: null },
+          effectiveUrl: 'https://example.test/hooks',
+          attempts: [],
+          deliveries: [],
+        }),
+      ),
+    ];
+    for (const html of pages) expect(html).not.toContain('kind_');
   });
 
   it('says the list is full instead of offering a form that would be refused', () => {
